@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Build pdf/cv.pdf for the Naver application: python naver/build.py.
+"""Build cv.pdf for the Naver application: python naver/meterial/build.py [--lang en].
 
 One file, in this order: a contents page with links, the headline essays from cv-writing/,
-then the Korean CV from 14-bmw/source/cv_kr.md.
+then the CV from 14-bmw/source/: cv_kr.md into naver/pdf/ (the default), or cv_en.md into
+naver/pdf-en/ with --lang en, where the build also fails if any Hangul is left in the result.
 
 Naver asks applicants to leave out personal details unrelated to hiring (home address, email,
 mobile number, marital status, salary). The CV is therefore rebuilt here from its Markdown
@@ -24,10 +25,20 @@ import tempfile
 
 import fitz  # PyMuPDF
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 WRITING = ROOT / "cv-writing"
 CV = ROOT / "14-bmw"
-OUTPUT_DIR = ROOT / "pdf"
+# Per language: CV source stem, its 14-bmw template, PDF title and author, output folder,
+# and how the CV is described on the contents page.
+LANGUAGES = {
+    "ko": {"stem": "cv_kr", "template": "cv-kr-template.tex", "title": "설한동 | 국문 이력서",
+           "author": "설한동", "output": ROOT / "naver/pdf",
+           "note": "Curriculum vitae, in Korean", "item": "기술 이력서 (국문)"},
+    "en": {"stem": "cv_en", "template": "cv-template.tex", "title": "Seol Handong | Curriculum Vitae",
+           "author": "Seol Handong", "output": ROOT / "naver/pdf-en",
+           "note": "Curriculum vitae", "item": "Technical CV"},
+}
+HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]")
 
 AUTHOR = "Seol Handong"
 # Contact bullets under the name that Naver does not want: email, phone, city.
@@ -101,27 +112,26 @@ def without_personal(markdown):
     return GITHUB_LINE.sub(r"* GitHub: [\2](<\1>)", kept)
 
 
-def build_cv(work):
-    """The Korean CV, set exactly as 14-bmw/scripts/build_cv_versions.py sets it."""
-    for language, stem, template, title, author in (
-        ("ko", "cv_kr", "cv-kr-template.tex", "설한동 | 국문 이력서", "설한동"),
-    ):
-        source = work / f"{stem}.md"
-        source.write_text(without_personal((CV / "source" / f"{stem}.md").read_text(encoding="utf-8")), encoding="utf-8")
-        run(["pandoc", str(source), "--from=markdown", "--standalone",
-             f"--template={CV / 'templates' / template}",
-             f"--lua-filter={CV / 'templates/cv-layout.lua'}",
-             f"--metadata=lang:{language}", f"--metadata=title:{title}", f"--metadata=author:{author}",
-             f"--variable=fontpath:{CV / 'assets/fonts/Pretendard'}",
-             "--output", str(work / f"{stem}.tex")], cwd=CV)
-        for _ in range(2):
-            run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", f"-output-directory={work}",
-                 str(work / f"{stem}.tex")], cwd=CV)
-        log = (work / f"{stem}.log").read_text(encoding="utf-8", errors="replace")
-        problems = [line for line in log.splitlines() if "Overfull" in line or "Missing character" in line]
-        if problems:
-            raise SystemExit(f"{stem}: layout or font errors:\n" + "\n".join(problems))
-    return work / "cv_kr.pdf"
+def build_cv(work, language):
+    """The CV in one language, set exactly as 14-bmw/scripts/build_cv_versions.py sets it."""
+    spec = LANGUAGES[language]
+    stem = spec["stem"]
+    source = work / f"{stem}.md"
+    source.write_text(without_personal((CV / "source" / f"{stem}.md").read_text(encoding="utf-8")), encoding="utf-8")
+    run(["pandoc", str(source), "--from=markdown", "--standalone",
+         f"--template={CV / 'templates' / spec['template']}",
+         f"--lua-filter={CV / 'templates/cv-layout.lua'}",
+         f"--metadata=lang:{language}", f"--metadata=title:{spec['title']}", f"--metadata=author:{spec['author']}",
+         f"--variable=fontpath:{CV / 'assets/fonts/Pretendard'}",
+         "--output", str(work / f"{stem}.tex")], cwd=CV)
+    for _ in range(2):
+        run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", f"-output-directory={work}",
+             str(work / f"{stem}.tex")], cwd=CV)
+    log = (work / f"{stem}.log").read_text(encoding="utf-8", errors="replace")
+    problems = [line for line in log.splitlines() if "Overfull" in line or "Missing character" in line]
+    if problems:
+        raise SystemExit(f"{stem}: layout or font errors:\n" + "\n".join(problems))
+    return work / f"{stem}.pdf"
 
 
 def headline_entries(headlines_pdf):
@@ -169,7 +179,10 @@ def build_cover(work, rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--keep-headlines", action="store_true", help="reuse cv-writing/pdf/headlines.pdf as it is")
+    parser.add_argument("--lang", choices=LANGUAGES, default="ko", help="language of the CV (default: ko)")
     arguments = parser.parse_args()
+    spec = LANGUAGES[arguments.lang]
+    output_dir = spec["output"]
     for executable in ("pandoc", "xelatex"):
         if not shutil.which(executable):
             raise SystemExit(f"Required executable not found: {executable}")
@@ -180,24 +193,24 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="naver-cv-") as temporary:
         work = Path(temporary)
-        cv_kr = build_cv(work)
+        cv = build_cv(work, arguments.lang)
         pieces = headline_entries(headlines)
 
         # Page numbers in the merged file, counting the contents page as page 1.
         first = {"headlines": 2}
         first["cv"] = first["headlines"] + fitz.open(headlines).page_count
-        last = first["cv"] + fitz.open(cv_kr).page_count - 1
+        last = first["cv"] + fitz.open(cv).page_count - 1
         rows = [f"\\tocpart{{{first['headlines']}}}{{Headlines}}{{{first['headlines']}–{first['cv'] - 1}}}",
                 "\\tocnote{Selected writing, 2026}"]
         rows += [f"\\tocitem{{{first['headlines'] + page}}}{{{latex(title)}}}{{{first['headlines'] + page}}}"
                  for title, page in pieces]
         rows += [f"\\tocpart{{{first['cv']}}}{{Technical Background}}{{{first['cv']}–{last}}}",
-                 "\\tocnote{Curriculum vitae, in Korean}",
-                 f"\\tocitem{{{first['cv']}}}{{기술 이력서 (국문)}}{{{first['cv']}}}"]
+                 f"\\tocnote{{{spec['note']}}}",
+                 f"\\tocitem{{{first['cv']}}}{{{latex(spec['item'])}}}{{{first['cv']}}}"]
         cover = build_cover(work, rows)
 
         merged = fitz.open()
-        for part in (cover, headlines, cv_kr):
+        for part in (cover, headlines, cv):
             with fitz.open(part) as document:
                 merged.insert_pdf(document, links=True, annots=True)
         # The contents rows were set as placeholder web links; point them at the pages instead.
@@ -210,7 +223,7 @@ def main():
                                   "to": fitz.Point(0, 0)})
         merged.set_toc([[1, "Contents", 1], [1, "Headlines", first["headlines"]],
                         [1, "Technical Background", first["cv"]],
-                        [2, "기술 이력서 (국문)", first["cv"]]])
+                        [2, spec["item"], first["cv"]]])
         merged.set_metadata({"title": f"{AUTHOR} | Selected Writing and Curriculum Vitae", "author": AUTHOR})
 
         for number, merged_page in enumerate(merged, start=1):
@@ -218,13 +231,17 @@ def main():
             for pattern in LEAKS:
                 if pattern.search(found):
                     raise SystemExit(f"Personal detail on page {number}: {pattern.search(found).group(0)}")
+            if arguments.lang == "en" and HANGUL.search(found):
+                raise SystemExit(f"Hangul on page {number} of the English build: {HANGUL.search(found).group(0)}")
+        if arguments.lang == "en" and any(HANGUL.search(title) for _, title, _ in merged.get_toc()):
+            raise SystemExit("Hangul in the bookmarks of the English build")
 
-        OUTPUT_DIR.mkdir(exist_ok=True)
-        merged.save(OUTPUT_DIR / "cv.pdf", garbage=3, deflate=True)
-        # The parts, as they went into cv.pdf.
-        shutil.copyfile(headlines, OUTPUT_DIR / "headlines.pdf")
-        shutil.copyfile(cv_kr, OUTPUT_DIR / "cv_kr.pdf")
-    print(f"Created {OUTPUT_DIR / 'cv.pdf'}: {merged.page_count} pages "
+        output_dir.mkdir(exist_ok=True)
+        merged.save(output_dir / "cv.pdf", garbage=3, deflate=True)
+        if arguments.lang == "ko":  # the parts, as they went into cv.pdf
+            shutil.copyfile(headlines, output_dir / "headlines.pdf")
+            shutil.copyfile(cv, output_dir / "cv_kr.pdf")
+    print(f"Created {output_dir / 'cv.pdf'}: {merged.page_count} pages "
           f"(contents 1, headlines {first['headlines']}–{first['cv'] - 1}, CV {first['cv']}–{last})")
 
 
