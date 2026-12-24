@@ -27,10 +27,7 @@ import tempfile
 
 from PIL import Image
 
-AUTHOR = "Seol Handong"
-TITLE = "Seol Handong | Political Writing, December 2026"
-SUBTITLE = "Political Writing · 3–24 December 2026"
-SHORT_TITLE = "Political Writing · Dec 2026"
+TITLE = "3–24 December 2026"
 
 KST = timezone(timedelta(hours=9))
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -47,13 +44,7 @@ IMAGE_SHIFT = "-4.4pt"
 KEEP_WHOLE_MM = 128.0   # entries up to this estimated height never split across a page boundary
 TAIL_LINES = 6          # long entries carry at least 6 closing lines onto a spillover page
 
-# Original high-resolution Keep attachments corresponding to the 4 screenshots pasted after Entry 45.
-DOSSIER_KEEP_IMAGES = [
-    "1a2a63fec7e.bc2d750d694e48f4.jpg",  # Dong-A Ilbo (2026-12-08): 6h dinner + 80m meeting
-    "1a2a63fd01a.b21d98b5320a4098.jpg",  # Dong-A Ilbo (2024-10-22): 81m Yoon-Han meeting
-    "1a2a64094f2.a1613024b31bbc5e.jpg",  # Dong-A Ilbo body excerpt on the 80m meeting
-    "1798033074495.1590668504.png",      # JTBC News thumbnail: "탄핵 철회는?" "그럼 당 닫아야죠"
-]
+PARK_THUMBNAIL_IMAGE = "1798033074495.1590668504.png"
 
 # Explicit standfirsts (decks) for titled essays whose second paragraph is a standfirst.
 TITLES_WITH_DECK = {
@@ -150,6 +141,230 @@ def load_keep_notes(keep_dir: Path) -> list[dict]:
     return notes
 
 
+def normalize_source_text(text: str) -> str:
+    return (
+        text.replace("\u200b", "")
+        .replace("\ufeff", "")
+        .replace("\uf9e1", "李")
+        .replace("\u2027", "·")
+    )
+
+
+def parse_donga_article(md_path: Path, pub_date: str, created_us: int) -> dict:
+    raw = normalize_source_text(md_path.read_text(encoding="utf-8"))
+    paras = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
+
+    title = ""
+    reporters = ""
+    deck_lines: list[str] = []
+    body_paras: list[str] = []
+    skip_caption: str | None = None
+    in_body = False
+
+    for p in paras:
+        if p.startswith("# ") and not title:
+            title = p[2:].strip()
+            continue
+        if not in_body:
+            if p == "---":
+                in_body = True
+            elif "· 동아일보" in p and not p.startswith("Source:"):
+                rep_raw = p.split("· 동아일보")[0].strip()
+                reporters = "·".join(r.strip() for r in rep_raw.split(",") if r.strip())
+            continue
+
+        if p.startswith("## "):
+            raw_deck = p[3:].replace(r"\[", "[").replace(r"\]", "]")
+            deck_lines = [ln.strip() for ln in raw_deck.splitlines() if ln.strip()]
+            continue
+        if (
+            "@donga.com" in p
+            or p.startswith("© dongA.com")
+            or p.startswith("-   좋아요")
+            or p.startswith("### 지금 뜨는 뉴스")
+        ):
+            break
+        if p.startswith("!["):
+            m = re.match(r"^!\[(.*?)\]\(.*\)$", p, re.DOTALL)
+            skip_caption = norm(m.group(1)) if m else None
+            continue
+        if skip_caption and norm(p) == skip_caption:
+            skip_caption = None
+            continue
+        skip_caption = None
+        body_paras.append(p)
+
+    blocks: list[dict] = []
+    if deck_lines:
+        blocks.append({"kind": "pullquote", "text": "  \n".join(deck_lines)})
+    for bp in body_paras:
+        blocks.append({"kind": "para", "text": bp})
+
+    created = datetime.fromtimestamp(created_us / 1e6, KST)
+    meta = f"동아일보 · {reporters} 기자 · {pub_date}" if reporters else f"동아일보 · {pub_date}"
+    return {
+        "rough_order": 900,
+        "text": "\n\n".join([title] + deck_lines + body_paras),
+        "created": created,
+        "created_us": created_us,
+        "edited": created,
+        "keep_name": md_path.name,
+        "image": None,
+        "annotations": [],
+        "preparsed": {
+            "title": title,
+            "deck": None,
+            "meta": meta,
+            "kicker": None,
+            "frame": "cited",
+            "badge": "인용 기사 · 동아일보",
+            "side_lead_count": 0,
+            "blocks": blocks,
+            "bmark_label": shorten_label(title),
+            "char_len": sum(len(bp) for bp in body_paras) + len(title),
+            "fresh_page": True,
+            "created": created,
+            "date_str": format_date(created),
+            "short_date": format_short_date(created),
+            "image": None,
+            "inline_image_section": None,
+            "annotations": [],
+        },
+    }
+
+
+def parse_park_highlight(full_md_path: Path, keep_dir: Path, created_us: int) -> dict:
+    raw = normalize_source_text(full_md_path.read_text(encoding="utf-8"))
+    lines = raw.splitlines()
+
+    # Extract verified speaker turns from JTBC's clean transcript matching 박범계_하이라이트.md:
+    # starts at 정영진's university student declaration prompt and ends at 박범계's
+    # "그런 상황에서 지금 철회를 얘기하는 것은 큰일 날 얘기입니다."
+    turns: list[tuple[str, list[str]]] = []
+    cur_speaker: str | None = None
+    cur_lines: list[str] = []
+    for ln in lines:
+        s = ln.strip()
+        if s.startswith("▶"):
+            if cur_speaker and cur_lines:
+                turns.append((cur_speaker, cur_lines))
+            cur_speaker = s[1:].strip()
+            cur_lines = []
+        elif cur_speaker is not None and s:
+            cur_lines.append(s)
+    if cur_speaker and cur_lines:
+        turns.append((cur_speaker, cur_lines))
+
+    highlight_turns: list[tuple[str, list[str]]] = []
+    capturing = False
+    for speaker, t_lines in turns:
+        joined = " ".join(t_lines)
+        if not capturing and speaker == "정영진" and "대학생들 시국 선언" in joined:
+            capturing = True
+            trimmed: list[str] = []
+            started = False
+            for tl in t_lines:
+                if not started and "대학생들 시국 선언" in tl:
+                    idx = tl.index("대학생들 시국 선언")
+                    trimmed.append(tl[idx:])
+                    started = True
+                elif started:
+                    trimmed.append(tl)
+            highlight_turns.append((speaker, trimmed))
+            continue
+        if capturing:
+            highlight_turns.append((speaker, t_lines))
+            if speaker == "박범계" and "큰일 날 얘기입니다" in joined:
+                break
+
+    blocks: list[dict] = []
+    prev_was_question = False
+    for idx, (speaker, t_lines) in enumerate(highlight_turns):
+        if speaker in ("정영진", "채윤경"):
+            q_text = f"{speaker} · {' '.join(t_lines)}"
+            if idx == 0:
+                pos = "lead"
+            elif prev_was_question:
+                pos = "cont"
+            else:
+                pos = "normal"
+            blocks.append({"kind": "qaq", "text": q_text, "pos": pos})
+            prev_was_question = True
+        else:
+            prev_was_question = False
+            tag = f"`{{\\sffamily\\fontsize{{9.4}}{{13.4}}\\selectfont\\bfseries {speaker}\\enspace\\textperiodcentered}}`{{=latex}}"
+            # Group long multi-sentence answers cleanly while preserving verbatim text
+            if len(t_lines) >= 5 and any(tl.startswith(("그러니까 제가 대학을", "그런 차원에서 더욱 중요한")) for tl in t_lines):
+                split_idx = next(
+                    i for i, tl in enumerate(t_lines)
+                    if tl.startswith(("그러니까 제가 대학을", "그런 차원에서 더욱 중요한"))
+                )
+                first_part = " ".join(t_lines[:split_idx])
+                second_part = " ".join(t_lines[split_idx:])
+                blocks.append({"kind": "para", "text": f"{tag} {first_part}"})
+                blocks.append({"kind": "para", "text": second_part})
+            else:
+                blocks.append({"kind": "para", "text": f"{tag} {' '.join(t_lines)}"})
+
+    title = "박범계 “탄핵 소추안 철회? 큰일날 소리… 그러면 당 닫아야”"
+    meta = "JTBC 〈장르만 여의도〉 · 방송 2026.12.23 · 진행 정영진 · 출연 박범계 더불어민주당 의원, 채윤경 기자"
+    thumb = resolve_keep_image(keep_dir, PARK_THUMBNAIL_IMAGE)
+    created = datetime.fromtimestamp(created_us / 1e6, KST)
+    char_total = sum(len(" ".join(tl)) for _, tl in highlight_turns) + len(title)
+
+    return {
+        "rough_order": 899,
+        "text": title,
+        "created": created,
+        "created_us": created_us,
+        "edited": created,
+        "keep_name": full_md_path.name,
+        "image": thumb,
+        "annotations": [],
+        "preparsed": {
+            "title": title,
+            "deck": None,
+            "meta": meta,
+            "kicker": None,
+            "frame": "cited",
+            "badge": "인용 인터뷰 · JTBC 〈장르만 여의도〉",
+            "side_lead_count": 1,
+            "blocks": blocks,
+            "bmark_label": shorten_label(title),
+            "char_len": char_total,
+            "fresh_page": True,
+            "created": created,
+            "date_str": format_date(created),
+            "short_date": format_short_date(created),
+            "image": thumb,
+            "inline_image_section": None,
+            "annotations": [],
+        },
+    }
+
+
+def load_newspaper_entries(newspaper_dir: Path, keep_dir: Path) -> list[dict]:
+    if not newspaper_dir.exists():
+        return []
+    out: list[dict] = []
+    park_files = sorted(newspaper_dir.glob("박범계 -탄핵 소추안 철회-*.md"))
+    if park_files:
+        # Matches Google Keep note 2026-12-24T12_12_52.252+09_00.json (2026-12-23 22:37:57 KST)
+        out.append(parse_park_highlight(park_files[0], keep_dir, created_us=1798033077441530))
+
+    lee_files = sorted(newspaper_dir.glob("*김민석*정청래*6시간*.md"))
+    if lee_files:
+        # Matches Google Keep clip timestamp on 2026-12-24 13:12 KST (placed first of the 80m/81m pair)
+        out.append(parse_donga_article(lee_files[0], pub_date="2026.12.08", created_us=1798085530081643))
+
+    han_files = sorted(newspaper_dir.glob("*빨간색 파일*.md"))
+    if han_files:
+        # Matches Google Keep clip timestamp on 2026-12-24 13:12 KST (placed second of the 80m/81m pair)
+        out.append(parse_donga_article(han_files[0], pub_date="2024.10.22", created_us=1798085537361667))
+
+    return out
+
+
 def resolve_keep_image(keep_dir: Path, filename: str) -> Path:
     exact = keep_dir / filename
     if exact.exists():
@@ -170,9 +385,6 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
     while index < len(parts):
         part = parts[index]
         if part.startswith("![Pasted image]"):
-            if not entries:
-                raise SystemExit("Unexpected leading image block in rough/index.md")
-            entries[-1]["dossier"] = [resolve_keep_image(keep_dir, name) for name in DOSSIER_KEEP_IMAGES]
             index += 1
             continue
 
@@ -242,10 +454,10 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
             "keep_name": best["name"],
             "image": attachments[0] if attachments else None,
             "annotations": annotations,
-            "dossier": [],
         })
         index += 1
 
+    entries.extend(load_newspaper_entries(rough_md.parent.parent / "newspaper", keep_dir))
     ordered = sort_chronologically(entries)
 
     # Merge the Dec 7 Yangjangpi dinner + 80-minute midnight meeting pair into a single
@@ -269,7 +481,6 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
                     "dinner_image": cur["image"],
                     "maebul_image": nxt["image"],
                     "image": None,
-                    "dossier": nxt["dossier"],
                 })
                 i += 2
                 continue
@@ -330,6 +541,9 @@ def style_colon_lead(paragraph: str) -> str:
 
 def parse_entry(entry: dict) -> dict:
     """Convert one raw entry into structured title, deck, meta, frame voice, and body blocks."""
+    if "preparsed" in entry:
+        return entry["preparsed"]
+
     raw = entry["text"].strip()
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
     p0 = paragraphs[0]
@@ -490,7 +704,7 @@ def parse_entry(entry: dict) -> dict:
                         blocks.append({"kind": "para", "text": ap})
         image = None
 
-    # Case 2: Entry 46 (Closing 7-turn dialogue with ChatGPT) — white prompt cards + reply photo
+    # Case 2: Closing multi-turn dialogue with ChatGPT
     elif p0.startswith("민주당 강경파의 필승"):
         segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
         used_photo = False
@@ -501,6 +715,9 @@ def parse_entry(entry: dict) -> dict:
                 blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
             else:
                 for a_idx, sp in enumerate(s_paras):
+                    if sp.startswith("### "):
+                        blocks.append({"kind": "h4", "text": sp[4:].strip()})
+                        continue
                     if not used_photo and a_idx == 0 and image is not None:
                         blocks.append({"kind": "sidepara", "text": sp, "img": image})
                         used_photo = True
@@ -583,7 +800,7 @@ def parse_entry(entry: dict) -> dict:
         "image": image,
         "inline_image_section": inline_image_section,
         "annotations": entry["annotations"],
-        "dossier": entry["dossier"],
+        "fresh_page": False,
     }
 
 
@@ -722,7 +939,7 @@ def render_entry_markdown(
         if parsed["annotations"]:
             narrow_text_mm += 6.5 * len(parsed["annotations"])
         has_early_special = any(b["kind"] in ("pullquote",) for b in blocks[:2])
-        if (narrow_text_mm <= img_h + 10.0 or (len(blocks) <= 2 and narrow_text_mm <= 68.0) or has_early_special) and not parsed["dossier"]:
+        if narrow_text_mm <= img_h + 10.0 or (len(blocks) <= 2 and narrow_text_mm <= 68.0) or has_early_special:
             mode = "side"
         else:
             mode = "wrap"
@@ -742,7 +959,7 @@ def render_entry_markdown(
         total_body_mm += 6.0 * len(parsed["annotations"])
 
     total_mm = head_mm + total_body_mm
-    keep_whole = (mode != "side") and (total_mm <= KEEP_WHOLE_MM) and not parsed["dossier"]
+    keep_whole = (mode != "side") and (total_mm <= KEEP_WHOLE_MM)
 
     if mode == "side" and img_size:
         need_mm = head_mm + max(img_size[1], narrow_text_mm) + 5.0
@@ -868,16 +1085,6 @@ def render_entry_markdown(
             out.append(f"- [{label}](<{ann_url}>)")
         out += ["", ":::", ""]
 
-    if parsed["dossier"]:
-        d_paths = [get_img(src, crisp=True)[0] for src in parsed["dossier"]]
-        if is_framed:
-            out += ["", ":::::::", ""]
-            out += raw_latex(f"\\clearpage\\dossiergrid{{{d_paths[0]}}}{{{d_paths[1]}}}{{{d_paths[2]}}}{{{d_paths[3]}}}")
-            return out
-        out += raw_latex(
-            f"\\entryfinish\\dossiergrid{{{d_paths[0]}}}{{{d_paths[1]}}}{{{d_paths[2]}}}{{{d_paths[3]}}}"
-        )
-
     out += ["", ":::::::", ""]
     return out
 
@@ -904,7 +1111,7 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
 
         for idx, parsed in enumerate(parsed_entries, start=1):
             entry_id = f"entry-{idx:02d}"
-            is_feature = parsed["char_len"] >= 1650
+            is_feature = parsed["char_len"] >= 1650 or parsed.get("fresh_page", False)
             # Keep a lone short epigraph paired with the feature essay immediately following it
             # so no single short note gets stranded alone on a page.
             prev_is_lone_short = (
@@ -942,9 +1149,6 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
                 f"--template={root / 'templates/report-template.tex'}",
                 f"--lua-filter={root / 'templates/report-layout.lua'}",
                 f"--variable=title:{TITLE}",
-                f"--variable=author:{AUTHOR}",
-                f"--variable=subtitle:{SUBTITLE}",
-                f"--variable=shorttitle:{SHORT_TITLE}",
                 f"--variable=pretendard:{pretendard_dir}",
                 f"--variable=imgshift:{IMAGE_SHIFT}",
                 "--output",
