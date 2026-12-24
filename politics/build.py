@@ -372,6 +372,8 @@ def parse_park_highlight(full_md_path: Path, keep_dir: Path, created_us: int) ->
 def clean_gpt_prose(text: str) -> str:
     """Strip inline markdown bold/code highlights inside serif ChatGPT body paragraphs."""
     out = re.sub(r"`\"([^\"]+)\"`", r"“\1”", text)
+    out = re.sub(r"`<([^>]+)>`", r"〈\1〉", out)
+    out = re.sub(r"<([^>]+)>", r"〈\1〉", out)
     out = re.sub(r"`([^`]+)`", r"\1", out)
     out = re.sub(r"\*\*(.+?)\*\*", r"\1", out)
     return out
@@ -472,6 +474,105 @@ def load_epilogue_entry(epilogue_md: Path) -> dict | None:
             "meta": None,
             "kicker": None,
             "frame": "red",
+            "badge": "DIALOGUE WITH CHATGPT",
+            "side_lead_count": 0,
+            "blocks": blocks,
+            "bmark_label": shorten_label(first_q),
+            "char_len": len(raw),
+            "fresh_page": True,
+            "created": created,
+            "date_str": format_date(created),
+            "short_date": format_short_date(created),
+            "image": None,
+            "inline_image_section": None,
+            "annotations": [],
+        },
+    }
+
+
+def load_bio_entry(bio_md: Path) -> dict | None:
+    if not bio_md.exists():
+        return None
+    raw = normalize_source_text(bio_md.read_text(encoding="utf-8")).strip()
+    if not raw:
+        return None
+
+    segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
+    blocks: list[dict] = []
+
+    for seg_idx, seg in enumerate(segments):
+        s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
+        if seg_idx % 2 == 0:
+            is_turn4 = seg_idx == 6 and seg.startswith("야 이거 엄청 징그러운 결말이네")
+            if seg_idx > 0:
+                blocks.append({"kind": "raw", "latex": "\\newpage\\greentight" if is_turn4 else "\\newpage"})
+            q_lines: list[str] = []
+            for sp in s_paras:
+                for ln in sp.splitlines():
+                    ln = ln.strip()
+                    if not ln:
+                        continue
+                    ln = (
+                        ln.replace("고품질이엇자나.", "고품질이었잖아.")
+                        .replace("성공햇고", "성공했고")
+                        .replace("어떻개", "어떻게")
+                        .replace("아니엇던 거자나.", "아니었던 거잖아.")
+                        .replace("쪽애서는", "쪽에서는")
+                    )
+                    q_lines.append(ln)
+            if is_turn4 and len(q_lines) == 5:
+                q_lines = [
+                    f"{q_lines[0]}. {q_lines[1]} {q_lines[2]}.",
+                    f"{q_lines[3]}. {q_lines[4]}.",
+                ]
+            blocks.append({"kind": "gptq", "lines": q_lines, "sep": False})
+        else:
+            list_buf: list[str] = []
+
+            def flush_list() -> None:
+                if list_buf:
+                    blocks.append({"kind": "list", "text": "\n".join(list_buf)})
+                    list_buf.clear()
+
+            for sp in s_paras:
+                lines = [ln.strip() for ln in sp.splitlines() if ln.strip()]
+                if all(ln.startswith("* ") for ln in lines):
+                    for ln in lines:
+                        rest = ln[2:].strip()
+                        colon_m = re.match(r"^\*\*([^*]+:)\*\*\s*(.*)$", rest)
+                        if colon_m:
+                            head_clean = clean_gpt_prose(colon_m.group(1))
+                            body_clean = clean_gpt_prose(colon_m.group(2))
+                            list_buf.append(f"* **{head_clean}** {body_clean}")
+                        else:
+                            list_buf.append(f"* {clean_gpt_prose(rest)}")
+                    continue
+                flush_list()
+                if sp.startswith("### "):
+                    blocks.append({"kind": "h4", "text": clean_gpt_prose(sp[4:].strip())})
+                elif len(lines) == 1 and lines[0].startswith("**") and lines[0].endswith("**") and len(lines[0]) < 80:
+                    blocks.append({"kind": "h4", "text": clean_gpt_prose(lines[0][2:-2].strip())})
+                else:
+                    blocks.append({"kind": "para", "text": clean_gpt_prose(sp)})
+            flush_list()
+
+    created = datetime(2026, 12, 24, 20, 30, 0, tzinfo=KST)
+    first_q = segments[0].splitlines()[0].strip() if segments else "생물 에필로그"
+    return {
+        "rough_order": 1000,
+        "text": raw,
+        "created": created,
+        "created_us": int(created.timestamp() * 1e6),
+        "edited": created,
+        "keep_name": bio_md.name,
+        "image": None,
+        "annotations": [],
+        "preparsed": {
+            "title": None,
+            "deck": None,
+            "meta": None,
+            "kicker": None,
+            "frame": "green",
             "badge": "DIALOGUE WITH CHATGPT",
             "side_lead_count": 0,
             "blocks": blocks,
@@ -641,6 +742,10 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
     epilogue = load_epilogue_entry(rough_md.parent / "깨달음.md")
     if epilogue is not None:
         ordered.append(epilogue)
+
+    bio = load_bio_entry(rough_md.parent / "생물.md")
+    if bio is not None:
+        ordered.append(bio)
 
     return ordered
 
@@ -1028,6 +1133,8 @@ def block_lines(block: dict, col_width_mm: float) -> int:
 
 def emit_block(block: dict, idx: int, blocks: list[dict]) -> list[str]:
     kind = block["kind"]
+    if kind == "raw":
+        return raw_latex(block["latex"])
     if kind == "h3":
         return ["", f"### `\\sqbullet\\enspace`{{=latex}}{block['text']}", ""]
     if kind == "h4":

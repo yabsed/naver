@@ -147,6 +147,40 @@ local function entry(div)
     return out
   end
 
+  -- Specimen-green epilogue dialogue (생물.md)
+  if a.frame == 'green' then
+    local green_inner = {}
+    for k, v in pairs(inner) do green_inner[k] = v end
+    green_inner.Div = function(block)
+      if block.classes:includes('gptq') then
+        local sep = block.attributes.sep == '1' and '1' or '0'
+        local parts = {}
+        for _, b in ipairs(block.content) do
+          if b.t == 'Para' or b.t == 'Plain' then
+            parts[#parts + 1] = tex(b.content)
+          end
+        end
+        return raw('\\greenprompt{' .. sep .. '}{' .. table.concat(parts, '\\\\\n') .. '}')
+      end
+      return inner.Div(block)
+    end
+    green_inner.Header = function(block)
+      if block.level == 3 then
+        return raw('\\innerheadA{' .. tex(block.content) .. '}')
+      else
+        return raw('\\greensubhead{' .. tex(block.content) .. '}')
+      end
+    end
+    local body = pandoc.walk_block(pandoc.Div(blocks), green_inner).content
+    local box_opt = a.keep == '1' and '[breakable=false]' or ''
+    out:insert(raw('\\begin{greenbox}' .. box_opt))
+    out:insert(raw('\\renewcommand{\\qacolor}{greenq}'))
+    out:insert(raw('\\greenbadge{' .. (a.badge or 'DIALOGUE WITH CHATGPT') .. '}{' .. a.date .. '}'))
+    out:extend(body)
+    out:insert(raw('\\end{greenbox}'))
+    return out
+  end
+
   -- Red Room epilogue dialogue (soft crimson frame, final entry only)
   if a.frame == 'red' then
     local red_inner = {}

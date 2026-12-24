@@ -55,6 +55,12 @@
 \definecolor{redline}{HTML}{E8CACA}
 \definecolor{redink}{HTML}{2B1D1E}
 \definecolor{redq}{HTML}{4A1216}
+\definecolor{greenbg}{HTML}{F2F8F4}
+\definecolor{greenrule}{HTML}{2E7D5B}
+\definecolor{greensub}{HTML}{346951}
+\definecolor{greenline}{HTML}{CBE3D5}
+\definecolor{greenink}{HTML}{1D2C24}
+\definecolor{greenq}{HTML}{123B29}
 
 \usepackage[unicode,hidelinks,bookmarksnumbered=false,bookmarksopen=true,bookmarksopenlevel=1]{hyperref}
 \usepackage{bookmark}
@@ -271,6 +277,56 @@
   {\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{redq}%
    \setlength{\parskip}{0pt}\noindent #2\par}%
   \nobreak\vspace{2.5pt}}
+
+% --- Botanical / Specimen Green Epilogue Box (생물.md) ------------------------
+\newtcolorbox{greenbox}[1][]{%
+  enhanced,
+  breakable,
+  boxrule=0pt,
+  frame hidden,
+  borderline west={1.8pt}{0pt}{greenrule},
+  colback=greenbg,
+  coltext=greenink,
+  sharp corners,
+  left=5.5mm,
+  right=5.5mm,
+  top=4.5mm,
+  bottom=4.5mm,
+  topsep at break=3.5mm,
+  bottomsep at break=3.5mm,
+  before skip=0pt,
+  after skip=2pt,
+  before upper={%
+    \inframeboxtrue
+    \fontsize{9.8}{13.6}\selectfont
+    \setlength{\parindent}{0pt}%
+    \setlength{\parskip}{3.8pt minus 0.8pt}%
+    \normalwidows
+    \interlinepenalty=\normalinterline
+  },
+  #1
+}
+\newcommand{\greenbadge}[2]{%
+  \noindent{\sffamily\fontsize{8.0}{10.5}\selectfont\bfseries\color{greenrule}\addfontfeatures{LetterSpace=8}#1}\hfill
+  {\sffamily\fontsize{8.6}{10.5}\selectfont\color{greenrule}#2}\par\nobreak
+  \vspace{3.5pt}{\color{greenline}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
+\newcommand{\greenturnsep}{%
+  \par\addvspace{12pt}%
+  \cleaders\hbox to\linewidth{{\color{greenline}\vrule height 0.35pt width\linewidth}}\vskip 0.35pt
+  \nobreak\vskip 9pt}
+\newcommand{\greenprompt}[2]{%
+  \ifnum#1=1 \greenturnsep \else \par\addvspace{1pt} \fi
+  {\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{greenq}%
+   \setlength{\parskip}{0pt}\noindent #2\par}%
+  \nobreak\vspace{2.5pt}}
+\newcommand{\greensubhead}[1]{\par\addvspace{7.5pt}%
+  \leavevmode{\fontsize{9.6}{13.4}\selectfont\bfseries\color{greensub}#1}\par\nobreak\vspace{0.5pt}}
+\newcommand{\greentight}{%
+  \fontsize{9.65}{13.1}\selectfont
+  \setlength{\parskip}{2.8pt minus 0.5pt}%
+  \setlist[itemize]{leftmargin=13pt,labelsep=6pt,itemsep=2.2pt,topsep=2.5pt,parsep=0pt,partopsep=0pt,label=\raisebox{0.5pt}{\scriptsize\textbullet}}%
+  \renewcommand{\greensubhead}[1]{\par\addvspace{5.5pt}%
+    \leavevmode{\fontsize{9.5}{13.0}\selectfont\bfseries\color{greensub}##1}\par\nobreak\vspace{0.5pt}}}
 % Restrained, crisp Q&A question matching Choi Min-hee's exact compact Pretendard SemiBold scale (9.9pt)
 \newcommand{\gptprompt}[2]{%
   \ifnum#1=1 \gptturnsep \else \par\addvspace{1pt} \fi
