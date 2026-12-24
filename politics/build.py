@@ -6,11 +6,11 @@ Usage:
 
 Matches every piece in politics/rough/index.md with its Google Keep metadata in
 politics/Keep/ (creation timestamp, original high-resolution photo attachment,
-and web link annotations), orders the pieces chronologically across four parts,
-distinguishes external cited primary sources in breakable archival boxes, unifies
-all Q&A transcripts/dialogues into one crisp sans-question / serif-answer style,
-and applies magazine-style pagination so feature essays open on fresh pages while
-short notes share pages separated by subtle full-width hairlines.
+and web link annotations), orders all pieces chronologically without chapter
+headings, visually separates external cited sources (warm archival frame) and
+ChatGPT-generated pieces/dialogues (cool blue frame), unifies all Q&As into a
+single clean bold-sans-Q / serif-A style, and lays out feature essays on fresh
+pages while grouping short notes with subtle full-width hairlines.
 """
 
 from __future__ import annotations
@@ -46,38 +46,6 @@ IMAGE_MAX_H_MM = 60.0
 IMAGE_SHIFT = "-4.4pt"
 KEEP_WHOLE_MM = 128.0   # entries up to this estimated height never split across a page boundary
 TAIL_LINES = 6          # long entries carry at least 6 closing lines onto a spillover page
-
-# Four chronological parts covering 3–24 December 2026 without disturbing chronological order.
-PARTS = [
-    {
-        "id": "part-1",
-        "roman": "Part I",
-        "title": "Martial Law, Semiconductors and 1980",
-        "dates": "3–6 December 2026",
-        "until": (2026, 12, 6, 23, 59, 59),
-    },
-    {
-        "id": "part-2",
-        "roman": "Part II",
-        "title": "Political Alignment and Political Imagination",
-        "dates": "7–14 December 2026",
-        "until": (2026, 12, 14, 23, 59, 59),
-    },
-    {
-        "id": "part-3",
-        "roman": "Part III",
-        "title": "Radical Optimists in Yeouido",
-        "dates": "15–22 December 2026",
-        "until": (2026, 12, 22, 14, 30, 0),
-    },
-    {
-        "id": "part-4",
-        "roman": "Part IV",
-        "title": "Anatomy of an Impeachment",
-        "dates": "22–24 December 2026",
-        "until": (2026, 12, 31, 23, 59, 59),
-    },
-]
 
 # Original high-resolution Keep attachments corresponding to the 4 screenshots pasted after Entry 45.
 DOSSIER_KEEP_IMAGES = [
@@ -118,7 +86,6 @@ TITLES_WITHOUT_DECK = {
     "밀실의 정합성, 광장의 외통수 — ‘솔직하고 당당하게’라는 훈수의 속뜻",
 }
 
-HANGUL_RE = re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]")
 NUMBERED_SUBHEAD = re.compile(r"^[1-4]\.\s+.+")
 BRACKET_SUBHEAD = re.compile(r"^\[[0-9.]+초[^\]]*\]$")
 YANGJANGPI_SUBHEADS = {
@@ -318,7 +285,7 @@ def style_colon_lead(paragraph: str) -> str:
 
 
 def parse_entry(entry: dict) -> dict:
-    """Convert one raw entry into structured title, deck, meta, cited-source flags, and body blocks."""
+    """Convert one raw entry into structured title, deck, meta, frame voice, and body blocks."""
     raw = entry["text"].strip()
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
     p0 = paragraphs[0]
@@ -327,44 +294,62 @@ def parse_entry(entry: dict) -> dict:
     deck: str | None = None
     meta: str | None = None
     kicker: str | None = None
-    cited_badge: str | None = None
-    cited_side_count: int = 0
+    frame: str | None = None        # None | "cited" | "gpt"
+    badge: str | None = None
+    side_lead_count: int = 0
     image: Path | None = entry["image"]
     inline_image_section: tuple[str, Path] | None = None
     body_paras = paragraphs
 
-    # --- Editorial & archival classification ---
+    # --- Editorial voice & archival classification ---
     if p0.startswith("Spring has come, but it is not spring"):
         title = p0
         meta = paragraphs[1]  # JoongAng Ilbo, April 25th 1980
-        cited_badge = "CITED COLUMN · JOONGANG ILBO, 25 APRIL 1980"
-        image = None  # Explicitly omit Kim Jong-pil photo from this classical 1980 column
+        frame = "cited"
+        badge = "CITED COLUMN · JOONGANG ILBO, 25 APRIL 1980"
+        side_lead_count = 2   # Matches Kim Jong-pil photo height cleanly
         body_paras = paragraphs[2:]
     elif p0.startswith("At the invitation of President Ronald W. Reagan"):
-        cited_badge = "CITED DOCUMENT · U.S.–ROK JOINT COMMUNIQUE, 1981"
-        cited_side_count = 2
+        frame = "cited"
+        badge = "CITED DOCUMENT · U.S.–ROK JOINT COMMUNIQUE, 1981"
+        side_lead_count = 2
     elif p0.startswith("GEOFFREY HINTON:"):
-        cited_badge = "CITED INTERVIEW · GEOFFREY HINTON"
-        cited_side_count = 2
+        frame = "cited"
+        badge = "CITED INTERVIEW · GEOFFREY HINTON"
+        side_lead_count = 2
     elif p0.startswith("[이상렬의 시시각각]"):
         lines = [ln.strip() for ln in p0.splitlines() if ln.strip()]
         title = " ".join(lines)
         meta = f"{paragraphs[1]} · {paragraphs[2]}"
-        cited_badge = "인용 칼럼 · 중앙일보"
+        frame = "cited"
+        badge = "인용 칼럼 · 중앙일보"
         body_paras = paragraphs[3:]
     elif p0.startswith("[단독] 최민희 비공개 간담회"):
         title = p0
         t_line = re.sub(r"\s+", " ", paragraphs[1]).replace(" 수정 ", " · 수정 ")
         meta = f"{paragraphs[2]} · {t_line}"
-        cited_badge = "인용 기사 · 시사저널 녹취록 전문"
-        cited_side_count = 1
+        frame = "cited"
+        badge = "인용 기사 · 시사저널 녹취록 전문"
+        side_lead_count = 1
         body_paras = paragraphs[3:]
+    elif p0.startswith("골든타임 2초"):
+        title = p0
+        frame = "gpt"
+        badge = "CHATGPT"
+        side_lead_count = 2   # Scene line + first paragraph beside sushi photo
+        body_paras = paragraphs[1:]
+    elif p0.startswith("HUMAN:"):
+        frame = "gpt"
+        badge = "DIALOGUE WITH CHATGPT"
+        side_lead_count = 2   # First two question paragraphs beside Jeong Young-jin photo
+    elif p0.startswith("민주당 강경파의 필승전략이 너무 귀여워"):
+        frame = "gpt"
+        badge = "DIALOGUE WITH CHATGPT"
+        side_lead_count = 2   # Opening question + first answer paragraph beside Jung Chung-rae photo
     elif p0.startswith("청와대 정무수석의 서면브리핑만 보면 12월 7일 저녁은"):
-        # Clear editorial title for Essay 44 so its start is unmistakable.
-        title = "겨자 소스 식탁의 6시간 — 12월 7일 양장피 만찬과 자정 넘긴 80분"
+        title = "양장피 만찬의 실제 내용과 분위기"
     elif p0.startswith("12월 7일 밤 청와대 만찬부터 12월 22일 국무회의까지"):
-        # Clear editorial title for Essay 45, and move the Maebul Show photo to Section 4!
-        title = "자정 너머 80분의 행간 — 보름간의 보도 기록으로 본 삼각 계산과 순차적 배신"
+        title = "자정을 넘긴 80분 독대의 행간"
         if image is not None:
             inline_image_section = ("4. 12월 16일 『매불쇼』의 삼중 포석", image)
             image = None
@@ -379,9 +364,8 @@ def parse_entry(entry: dict) -> dict:
     # --- Build structured body blocks ---
     blocks: list[dict] = []
 
-    # Case 1: Entry 40 (Jeong Young-jin channel Q&A with ChatGPT) — unified Choi Min-hee Q&A style!
+    # Case 1: Entry 40 (Jeong Young-jin channel dialogue with ChatGPT) — unified Q&A style
     if p0.startswith("HUMAN:"):
-        kicker = f"{format_date(entry['created'])} · Dialogue with ChatGPT"
         turns = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
         for t_idx, turn in enumerate(turns):
             t_paras = [tp.strip() for tp in re.split(r"\n\s*\n", turn) if tp.strip()]
@@ -400,9 +384,8 @@ def parse_entry(entry: dict) -> dict:
                     if ap:
                         blocks.append({"kind": "para", "text": ap})
 
-    # Case 2: Entry 46 (Closing 7-turn Q&A with ChatGPT) — unified Choi Min-hee Q&A style!
+    # Case 2: Entry 46 (Closing 7-turn dialogue with ChatGPT) — unified Q&A style
     elif p0.startswith("민주당 강경파의 필승전략이 너무 귀여워"):
-        kicker = f"{format_date(entry['created'])} · Dialogue with ChatGPT"
         segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
         for seg_idx, seg in enumerate(segments):
             s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
@@ -477,8 +460,9 @@ def parse_entry(entry: dict) -> dict:
         "deck": deck,
         "meta": meta,
         "kicker": kicker,
-        "cited_badge": cited_badge,
-        "cited_side_count": cited_side_count,
+        "frame": frame,
+        "badge": badge,
+        "side_lead_count": side_lead_count,
         "blocks": blocks,
         "bmark_label": bmark_label,
         "char_len": len(raw),
@@ -528,7 +512,7 @@ def estimate_head_mm(parsed: dict) -> float:
         head_mm += set_lines(parsed["deck"], 10.4, TEXT_WIDTH_MM) * 5.0 + 3.0
     if parsed["meta"]:
         head_mm += set_lines(parsed["meta"], 8.8, TEXT_WIDTH_MM) * 4.4 + 3.0
-    if parsed["cited_badge"]:
+    if parsed["frame"]:
         head_mm += 14.0
     return head_mm
 
@@ -576,7 +560,6 @@ def render_entry_markdown(
     parsed: dict,
     entry_id: str,
     break_mode: int,
-    end_mark: str | None,
     workdir: Path,
     image_cache: dict[Path, tuple[Path, tuple[float, float]]],
 ) -> list[str]:
@@ -586,7 +569,7 @@ def render_entry_markdown(
             image_cache[src] = prepare_image(src, stem, crisp=crisp)
         return image_cache[src]
 
-    is_cited = bool(parsed["cited_badge"])
+    is_framed = bool(parsed["frame"])
     img_path: Path | None = None
     img_size: tuple[float, float] | None = None
     if parsed["image"]:
@@ -596,21 +579,22 @@ def render_entry_markdown(
         img_path, img_size = get_img(parsed["image"], crisp=is_chart_or_clip)
         if parsed["image"].name.startswith("1a28bcfe600"):
             img_size = (72.0, 72.0)
-        elif is_cited:
-            # Slightly trimmer width inside inset citedbox (153mm inner measure)
+        elif is_framed:
+            # Slightly trimmer width inside inset tcolorbox (153mm inner measure)
             w, h = img_size
-            if w > 54.0:
-                h = h * (54.0 / w)
-                w = 54.0
+            max_w = 45.0 if parsed["title"] == "Spring has come, but it is not spring" else 54.0
+            if w > max_w:
+                h = h * (max_w / w)
+                w = max_w
             img_size = (w, h)
 
     head_mm = estimate_head_mm(parsed)
     blocks = parsed["blocks"]
-    measure_mm = TEXT_WIDTH_MM - 11.0 if is_cited else TEXT_WIDTH_MM
+    measure_mm = TEXT_WIDTH_MM - 11.0 if is_framed else TEXT_WIDTH_MM
 
     mode = "plain"
     narrow_text_mm = 0.0
-    if img_size and not is_cited:
+    if img_size and not is_framed:
         img_w, img_h = img_size
         narrow_w = measure_mm - img_w - GAP_MM
         narrow_text_mm = sum(block_lines(b, narrow_w) * LINE_MM + PARSKIP_MM for b in blocks)
@@ -649,33 +633,36 @@ def render_entry_markdown(
         first_lines = min(5, full_lines[0] if full_lines else 3)
         need_mm = head_mm + first_lines * LINE_MM + 8.0
 
-    # Tail protection for long non-cited entries spanning pages:
-    # keep the final conversational Q&A turn whole if <= 18 lines, otherwise >= TAIL_LINES.
+    # Tail protection for long unframed entries spanning pages.
     tail_marks: dict[int, str] = {}
-    if not is_cited and not keep_whole and mode != "side" and blocks:
+    if not is_framed and not keep_whole and mode != "side" and blocks:
+        rest = 0
+        for pos in range(len(blocks) - 1, -1, -1):
+            b = blocks[pos]
+            b_ln = full_lines[pos]
+            if rest + b_ln < TAIL_LINES and pos > 0:
+                rest += b_ln
+                continue
+            wanted = max(3, TAIL_LINES - rest)
+            if b["kind"] == "para" and b_ln > wanted + 1:
+                penalties = " ".join(["10000"] * (wanted - 1) + ["0"])
+                tail_marks[pos] = f"\\widowpenalties={wanted} {penalties}\\relax"
+                if pos + 1 < len(blocks):
+                    tail_marks[pos + 1] = "\\nobreak\\keepon"
+            elif pos > 0:
+                tail_marks[pos] = "\\keepon"
+            break
+
+    # Inside framed ChatGPT dialogues, wrap a short final closing Q&A turn (<= 18 lines)
+    # in an unbreakable `keepgroup` so the ending never splits mid-turn across the last 2 pages.
+    keepgroup_from: int | None = None
+    if parsed["frame"] == "gpt" and blocks:
         last_q_idx = next(
             (i for i in range(len(blocks) - 1, -1, -1) if blocks[i]["kind"] == "qaq" and blocks[i].get("pos") != "cont"),
             None,
         )
-        if last_q_idx is not None and last_q_idx > 0 and sum(full_lines[last_q_idx:]) <= 18:
-            tail_marks[last_q_idx] = "\\keepon"
-        else:
-            rest = 0
-            for pos in range(len(blocks) - 1, -1, -1):
-                b = blocks[pos]
-                b_ln = full_lines[pos]
-                if rest + b_ln < TAIL_LINES and pos > 0:
-                    rest += b_ln
-                    continue
-                wanted = max(3, TAIL_LINES - rest)
-                if b["kind"] == "para" and b_ln > wanted + 1:
-                    penalties = " ".join(["10000"] * (wanted - 1) + ["0"])
-                    tail_marks[pos] = f"\\widowpenalties={wanted} {penalties}\\relax"
-                    if pos + 1 < len(blocks):
-                        tail_marks[pos + 1] = "\\nobreak\\keepon"
-                elif pos > 0:
-                    tail_marks[pos] = "\\keepon"
-                break
+        if last_q_idx is not None and last_q_idx > 2 and sum(full_lines[last_q_idx:]) <= 18:
+            keepgroup_from = last_q_idx
 
     bmark = escape_bookmark(f"{parsed['short_date']} — {parsed['bmark_label']}")
     attrs = [
@@ -685,19 +672,17 @@ def render_entry_markdown(
         f'bmark="{bmark}"',
         f'breakmode="{break_mode}"',
     ]
-    if is_cited:
-        attrs.append('cited="1"')
-        attrs.append(f'citebadge="{parsed["cited_badge"]}"')
+    if is_framed:
+        attrs.append(f'frame="{parsed["frame"]}"')
+        attrs.append(f'badge="{parsed["badge"]}"')
     if parsed["kicker"]:
         attrs.append(f'kicker="{parsed["kicker"]}"')
     if keep_whole:
         attrs.append('keep="1"')
     if mode in ("side", "wrap"):
         attrs.append(f'mode="{mode}"')
-    if img_path and img_size and not is_cited:
+    if img_path and img_size and not is_framed:
         attrs += [f'img="{img_path}"', f'imgw="{img_size[0]:.1f}"']
-    if end_mark:
-        attrs.append(f'endmark="{end_mark}"')
 
     out = ["", f'::::::: {{.entry {" ".join(attrs)}}}']
     if parsed["title"]:
@@ -707,11 +692,11 @@ def render_entry_markdown(
     if parsed["meta"]:
         out += ["::: meta", parsed["meta"], ":::", ""]
 
-    # Inside a breakable citedbox, place any lead photo in an atomic top `sidelead` block
-    # alongside the first N intro paragraphs (avoiding wrapfig inside tcolorbox).
+    # Inside a breakable framed box (citedbox / gptbox), place any lead photo in an atomic top
+    # `sidelead` block alongside the first N intro blocks (avoiding wrapfig inside tcolorbox).
     start_idx = 0
-    if is_cited and img_path and img_size and parsed["cited_side_count"] > 0:
-        n_side = min(parsed["cited_side_count"], len(blocks))
+    if is_framed and img_path and img_size and parsed["side_lead_count"] > 0:
+        n_side = min(parsed["side_lead_count"], len(blocks))
         out += ["", f'::: {{.sidelead img="{img_path}" imgw="{img_size[0]:.1f}"}}']
         for s_i in range(n_side):
             out += emit_block(blocks[s_i], s_i, blocks)
@@ -719,7 +704,8 @@ def render_entry_markdown(
         start_idx = n_side
 
     inline_sec_prefix, inline_sec_img = parsed["inline_image_section"] or (None, None)
-    for idx in range(start_idx, len(blocks)):
+    end_idx = keepgroup_from if keepgroup_from is not None else len(blocks)
+    for idx in range(start_idx, end_idx):
         b = blocks[idx]
         if idx in tail_marks:
             out += raw_latex(tail_marks[idx])
@@ -733,6 +719,15 @@ def render_entry_markdown(
             continue
 
         out += emit_block(b, idx, blocks)
+
+    if keepgroup_from is not None:
+        out += ["", "::: keepgroup"]
+        for idx in range(keepgroup_from, len(blocks)):
+            b = blocks[idx]
+            if idx == keepgroup_from and b["kind"] == "qaq":
+                b = {**b, "pos": "lead"}
+            out += emit_block(b, idx, blocks)
+        out += ["", ":::", ""]
 
     if parsed["annotations"]:
         out += ["", "::: links", ""]
@@ -751,14 +746,6 @@ def render_entry_markdown(
     return out
 
 
-def assign_part(dt: datetime) -> dict:
-    for part in PARTS:
-        y, m, d, hh, mm, ss = part["until"]
-        if dt <= datetime(y, m, d, hh, mm, ss, tzinfo=KST):
-            return part
-    return PARTS[-1]
-
-
 def build_report(workdir: Path | None, output_pdf: Path) -> None:
     root = Path(__file__).resolve().parent
     rough_md = root / "rough/index.md"
@@ -772,16 +759,6 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
     raw_entries = load_rough_entries(rough_md, keep_dir)
     parsed_entries = [parse_entry(e) for e in raw_entries]
 
-    grouped_parts: list[tuple[dict, list[tuple[str, dict]]]] = []
-    part_map: dict[str, list[tuple[str, dict]]] = {p["id"]: [] for p in PARTS}
-    for idx, parsed in enumerate(parsed_entries, start=1):
-        entry_id = f"entry-{idx:02d}"
-        part = assign_part(parsed["created"])
-        part_map[part["id"]].append((entry_id, parsed))
-    for part in PARTS:
-        if part_map[part["id"]]:
-            grouped_parts.append((part, part_map[part["id"]]))
-
     with tempfile.TemporaryDirectory(prefix="politics-report-") as tmp:
         wdir = workdir.resolve() if workdir else Path(tmp)
         wdir.mkdir(parents=True, exist_ok=True)
@@ -789,43 +766,31 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
         body_lines: list[str] = []
         image_cache: dict[Path, tuple[Path, tuple[float, float]]] = {}
 
-        for p_idx, (part, items) in enumerate(grouped_parts):
-            start_id = part["id"]
-            end_id = f"{part['id']}-end"
-            part_heading = f"{part['roman']} · {part['title']}"
-            kicker = f"{part['roman']} · {part['dates']}"
+        for idx, parsed in enumerate(parsed_entries, start=1):
+            entry_id = f"entry-{idx:02d}"
+            is_feature = parsed["char_len"] >= 1650
+            # Keep a lone short epigraph paired with the feature essay immediately following it
+            # so no single short note gets stranded alone on a page.
+            prev_is_lone_short = (
+                idx == 2
+                or (parsed["title"] == "1980 came to me")
+                or (parsed["title"] == "America must wake up to the dangers of AI")
+                or (parsed["title"] and parsed["title"].startswith("밀실의 정합성"))
+            )
+            if idx == 1:
+                break_mode = 2
+            elif is_feature and not prev_is_lone_short:
+                break_mode = 1
+            else:
+                break_mode = 0
 
-            fresh_part = "1" if p_idx > 0 else "0"
-            body_lines += [
-                "",
-                f'::: {{.parthead id="{start_id}" kicker="{kicker}" title="{part["title"]}" bmark="{escape_bookmark(part_heading)}" fresh="{fresh_part}"}}',
-                ":::",
-                "",
-            ]
-
-            for i_idx, (entry_id, parsed) in enumerate(items):
-                is_last_in_part = i_idx == len(items) - 1
-                is_feature = parsed["char_len"] >= 1650
-                prev_is_lone_short = (
-                    (p_idx == 0 and i_idx == 1)
-                    or (parsed["title"] == "1980 came to me")
-                    or (parsed["title"] and parsed["title"].startswith("밀실의 정합성"))
-                )
-                if i_idx == 0:
-                    break_mode = 2
-                elif is_feature and not prev_is_lone_short:
-                    break_mode = 1
-                else:
-                    break_mode = 0
-
-                body_lines += render_entry_markdown(
-                    parsed,
-                    entry_id=entry_id,
-                    break_mode=break_mode,
-                    end_mark=end_id if is_last_in_part else None,
-                    workdir=wdir,
-                    image_cache=image_cache,
-                )
+            body_lines += render_entry_markdown(
+                parsed,
+                entry_id=entry_id,
+                break_mode=break_mode,
+                workdir=wdir,
+                image_cache=image_cache,
+            )
 
         md_path = wdir / "report.md"
         tex_path = wdir / "report.tex"
@@ -873,11 +838,10 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
         output_pdf.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(wdir / "report.pdf", output_pdf)
 
-    total_entries = sum(len(items) for _, items in grouped_parts)
     page_info = subprocess.check_output(["pdfinfo", str(output_pdf)], text=True)
     pages_match = re.search(r"^Pages:\s+(\d+)", page_info, re.MULTILINE)
     pages = pages_match.group(1) if pages_match else "?"
-    print(f"Created {output_pdf} ({pages} pages, {total_entries} chronological entries across {len(grouped_parts)} parts)")
+    print(f"Created {output_pdf} ({pages} pages, {len(parsed_entries)} chronological entries)")
 
 
 def main() -> None:

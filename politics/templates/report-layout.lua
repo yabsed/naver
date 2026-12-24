@@ -60,6 +60,11 @@ inner = {
       out:extend(pandoc.walk_block(pandoc.Div(block.content), inner).content)
       out:insert(raw('\\end{sideimage}'))
       return out
+    elseif block.classes:includes('keepgroup') then
+      local out = pandoc.List({raw('\\par\\addvspace{6pt}\\noindent\\begin{minipage}{\\linewidth}\\setlength{\\parskip}{4.8pt}')})
+      out:extend(pandoc.walk_block(pandoc.Div(block.content), inner).content)
+      out:insert(raw('\\end{minipage}\\par'))
+      return out
     elseif block.classes:includes('attrib') then
       return raw('\\attribline{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
     end
@@ -116,19 +121,30 @@ local function entry(div)
     raw('\\entrystart{' .. a.need .. 'mm}{' .. div.identifier .. '}{' .. (a.bmark or '') .. '}{' .. bmode .. '}')
   })
 
-  -- Cited primary-source exhibit: render inside a breakable archival-tinted tcolorbox.
-  if a.cited == '1' then
+  -- Cited primary-source exhibit (warm archival stone frame)
+  if a.frame == 'cited' then
     local body = pandoc.walk_block(pandoc.Div(blocks), inner).content
     local box_opt = a.keep == '1' and '[breakable=false]' or ''
     out:insert(raw('\\begin{citedbox}' .. box_opt))
-    out:insert(raw('\\citebadge{' .. (a.citebadge or 'CITED SOURCE') .. '}{' .. a.date .. '}'))
+    out:insert(raw('\\citebadge{' .. (a.badge or 'CITED SOURCE') .. '}{' .. a.date .. '}'))
     if title then out:insert(raw('\\citetitle{' .. title .. '}')) end
     if meta then out:insert(raw('\\entrymeta{' .. meta .. '}')) end
     out:extend(body)
     out:insert(raw('\\end{citedbox}'))
-    if a.endmark then
-      out:insert(raw('\\entryendmark{' .. a.endmark .. '}'))
-    end
+    return out
+  end
+
+  -- ChatGPT-generated piece or dialogue (cool slate-blue frame)
+  if a.frame == 'gpt' then
+    local body = pandoc.walk_block(pandoc.Div(blocks), inner).content
+    local box_opt = a.keep == '1' and '[breakable=false]' or ''
+    out:insert(raw('\\begin{gptbox}' .. box_opt))
+    out:insert(raw('\\renewcommand{\\qacolor}{gptq}'))
+    out:insert(raw('\\gptbadge{' .. (a.badge or 'CHATGPT') .. '}{' .. a.date .. '}'))
+    if title then out:insert(raw('\\gpttitle{' .. title .. '}')) end
+    if meta then out:insert(raw('\\entrymeta{' .. meta .. '}')) end
+    out:extend(body)
+    out:insert(raw('\\end{gptbox}'))
     return out
   end
 
@@ -154,20 +170,13 @@ local function entry(div)
     out:extend(body)
   end
   out:insert(raw('\\entryfinish'))
-  if a.endmark then
-    out:insert(raw('\\entryendmark{' .. a.endmark .. '}'))
-  end
   return out
 end
 
 function Pandoc(doc)
   local output = pandoc.List()
   for _, block in ipairs(doc.blocks) do
-    if block.t == 'Div' and block.classes:includes('parthead') then
-      local a = block.attributes
-      local fresh = a.fresh or '0'
-      output:insert(raw('\\partsection{' .. block.identifier .. '}{' .. a.kicker .. '}{' .. a.title .. '}{' .. a.bmark .. '}{' .. fresh .. '}'))
-    elseif block.t == 'Div' and block.classes:includes('entry') then
+    if block.t == 'Div' and block.classes:includes('entry') then
       output:extend(entry(block))
     else
       output:insert(block)

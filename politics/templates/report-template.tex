@@ -1,7 +1,8 @@
 % Politics Report XeLaTeX Template
-% Magazine layout: feature essays open on fresh pages, short notes share pages separated
-% by subtle full-width hairlines, external cited articles/transcripts appear in breakable
-% archival-tinted callout frames, and all Q&As share one unified clean sans-Q / serif-A style.
+% Magazine layout with three visual voices:
+%   1) Crisp white page     — Author's own essays & short notes
+%   2) Warm archival stone  — External cited articles, documents & transcripts (citedbox)
+%   3) Cool slate-blue tint — ChatGPT-generated pieces & dialogues (gptbox)
 \documentclass[11pt,a4paper]{article}
 \usepackage[left=23mm,right=23mm,top=17mm,bottom=19mm,footskip=10mm]{geometry}
 \usepackage{fontspec}
@@ -32,6 +33,7 @@
 \usepackage{xcolor,enumitem,needspace,fancyhdr,lastpage,graphicx,wrapfig,multicol}
 \usepackage[most]{tcolorbox}
 
+% Palette: Author (white/ink), Cited Primary Source (warm stone), ChatGPT (cool slate-blue)
 \definecolor{ink}{HTML}{202020}
 \definecolor{citeink}{HTML}{2B2B2B}
 \definecolor{muted}{HTML}{555555}
@@ -40,7 +42,11 @@
 \definecolor{lightrule}{HTML}{DCDCDC}
 \definecolor{citebg}{HTML}{F6F5F0}
 \definecolor{citerule}{HTML}{8E8C84}
-\definecolor{citepullbg}{HTML}{ECEAE2}
+\definecolor{gptbg}{HTML}{F0F5FC}
+\definecolor{gptrule}{HTML}{4A76A8}
+\definecolor{gptline}{HTML}{CBD9EA}
+\definecolor{gptink}{HTML}{1E293B}
+\definecolor{gptq}{HTML}{16324F}
 
 \usepackage[unicode,hidelinks,bookmarksnumbered=false,bookmarksopen=true,bookmarksopenlevel=1]{hyperref}
 \usepackage{bookmark}
@@ -76,7 +82,7 @@
 
 \makeatletter
 \newif\ifkeeping
-\newif\ifinsourcebox
+\newif\ifinframebox
 \newcommand{\keepon}{\par\keepingtrue\interlinepenalty=\@M
   \@beginparpenalty=\@M \@itempenalty=\@M \@endparpenalty=\@M}
 \newcommand{\keepoff}{\par\keepingfalse\interlinepenalty=\normalinterline\relax
@@ -86,7 +92,7 @@
 \newcommand{\keeplines}[1]{%
   \ifnum\col@number>\@ne\else
     \ifkeeping\else
-      \ifinsourcebox\else
+      \ifinframebox\else
         \ifnum\c@WF@wrappedlines>\z@\else\Needspace{#1}\fi
       \fi
     \fi
@@ -97,21 +103,13 @@
 \setlist[enumerate]{leftmargin=15pt,labelsep=5pt,itemsep=2pt,topsep=4pt,parsep=0pt,partopsep=0pt}
 \providecommand{\tightlist}{\setlength{\parskip}{0pt}}
 
-% --- Opening Masthead (Page 1, no separate Contents pages) --------------------
+% --- Opening Masthead (Page 1, flows directly into first entry) ---------------
 \newcommand{\cvname}[1]{{\fontsize{26}{29}\selectfont #1\par}\vspace{2pt}}
-\newcommand{\cvcontact}[1]{{\sffamily\fontsize{9.2}{12}\selectfont\color{muted}#1\par}\vspace{14pt}}
+\newcommand{\cvcontact}[1]{%
+  {\sffamily\fontsize{9.2}{12}\selectfont\color{muted}#1\par}%
+  \vspace{7pt}{\color{ink}\hrule height 0.5pt}\vspace{4pt}}
 
-% --- Body Part Section Heads --------------------------------------------------
-% #1 start label, #2 upper label (e.g. PART I · 3–6 DEC 2026), #3 part title, #4 bookmark title, #5 freshpage (1/0)
-\newcommand{\partsection}[5]{%
-  \ifnum#5=1 \clearpage\else\par\fi
-  \phantomsection\label{#1}\pdfbookmark[1]{#4}{bm-#1}%
-  {\sffamily\fontsize{8.8}{11}\selectfont\color{muted}\addfontfeatures{LetterSpace=9}\MakeUppercase{#2}\par}%
-  \nobreak\vspace{2.5pt}%
-  {\fontsize{17.5}{21}\selectfont\bfseries #3\par}%
-  \nobreak\vspace{5pt}{\color{ink}\hrule height 0.5pt}\nobreak\vspace{4pt}}
-
-% --- Entry Headers ------------------------------------------------------------
+% --- Entry Headers & Dividers -------------------------------------------------
 \newcommand{\cvdate}[1]{{\sffamily\fontsize{9.2}{11.5}\selectfont\color{muted}#1}}
 % Full-width hairline divider between entries on the same page; set as \cleaders so it
 % automatically vanishes if a page break falls right before the next entry.
@@ -119,7 +117,7 @@
   \par\addvspace{20pt}%
   \cleaders\hbox to\linewidth{{\color{lightrule}\vrule height 0.4pt width\linewidth}}\vskip 0.4pt
   \nobreak\vskip 16pt}
-% #1 needspace, #2 label id, #3 bookmark text, #4 breakmode (0=flow with divider, 1=fresh page, 2=first under part)
+% #1 needspace, #2 label id, #3 bookmark text, #4 breakmode (0=flow with divider, 1=fresh page, 2=first under masthead)
 \newcommand{\entrystart}[4]{%
   \ifnum#4=1
     \clearpage
@@ -128,8 +126,7 @@
   \else
     \par\Needspace{\dimexpr#1+13mm\relax}\entrydivider
   \fi\fi
-  \phantomsection\label{#2}\pdfbookmark[2]{#3}{bm-#2}}
-\newcommand{\entryendmark}[1]{\label{#1}}
+  \phantomsection\label{#2}\pdfbookmark[1]{#3}{bm-#2}}
 
 \newcommand{\balancedlines}{\rightskip=0pt plus \hsize\relax\parfillskip=0pt\relax
   \spaceskip=\fontdimen2\font\relax\xspaceskip=\spaceskip\hyphenpenalty=10000 \exhyphenpenalty=10000 }
@@ -142,9 +139,7 @@
 \newcommand{\entrydeck}[1]{{\fontsize{10.4}{14.2}\selectfont\itshape\color{muted}\hyphenpenalty=10000 #1\par}\nobreak\vspace{3pt}}
 \newcommand{\entrymeta}[1]{{\sffamily\fontsize{8.8}{12.5}\selectfont\color{muted}#1\par}\nobreak\vspace{3.5pt}}
 
-% --- Cited Primary-Source Exhibit Box (breakable across multiple pages!) ------
-% Visually sets apart external press articles, diplomatic excerpts, and interview transcripts
-% using a warm archival stone tint, crisp left accent bar, slightly smaller serif voice, and source badge.
+% --- Cited Primary-Source Exhibit Box (warm archival stone tint) --------------
 \newtcolorbox{citedbox}[1][]{%
   enhanced,
   breakable,
@@ -163,10 +158,10 @@
   before skip=0pt,
   after skip=2pt,
   before upper={%
-    \insourceboxtrue
-    \fontsize{9.9}{13.8}\selectfont
+    \inframeboxtrue
+    \fontsize{9.8}{13.4}\selectfont
     \setlength{\parindent}{0pt}%
-    \setlength{\parskip}{3.8pt minus 0.8pt}%
+    \setlength{\parskip}{3.5pt minus 0.8pt}%
     \normalwidows
     \interlinepenalty=\normalinterline
   },
@@ -178,6 +173,41 @@
   \vspace{3.5pt}{\color{lightrule}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
 \newcommand{\citetitle}[1]{%
   \noindent\parbox[t]{\linewidth}{\fontsize{12.8}{16.2}\selectfont\bfseries\color{ink}\balancedlines #1\strut}\par\nobreak\vspace{2pt}}
+
+% --- ChatGPT Content Box (cool slate-blue tint) -------------------------------
+\newtcolorbox{gptbox}[1][]{%
+  enhanced,
+  breakable,
+  boxrule=0pt,
+  frame hidden,
+  borderline west={1.8pt}{0pt}{gptrule},
+  colback=gptbg,
+  coltext=gptink,
+  sharp corners,
+  left=5.5mm,
+  right=5.5mm,
+  top=4.5mm,
+  bottom=4.5mm,
+  topsep at break=3.5mm,
+  bottomsep at break=3.5mm,
+  before skip=0pt,
+  after skip=2pt,
+  before upper={%
+    \inframeboxtrue
+    \fontsize{10.2}{14.4}\selectfont
+    \setlength{\parindent}{0pt}%
+    \setlength{\parskip}{4.8pt minus 0.8pt}%
+    \normalwidows
+    \interlinepenalty=\normalinterline
+  },
+  #1
+}
+\newcommand{\gptbadge}[2]{%
+  \noindent{\sffamily\fontsize{8.0}{10.5}\selectfont\bfseries\color{gptrule}\addfontfeatures{LetterSpace=8}#1}\hfill
+  {\sffamily\fontsize{8.6}{10.5}\selectfont\color{gptrule}#2}\par\nobreak
+  \vspace{3.5pt}{\color{gptline}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
+\newcommand{\gpttitle}[1]{%
+  \noindent\parbox[t]{\linewidth}{\fontsize{13.2}{16.6}\selectfont\bfseries\color{gptq}\balancedlines #1\strut}\par\nobreak\vspace{3pt}}
 
 % --- Inner Structural Elements & Unified Clean Q&A Style ----------------------
 % IMPORTANT: Always call \leavevmode BEFORE opening inline font braces, and place \par OUTSIDE
@@ -194,14 +224,15 @@
 
 % Unified clean Q&A question macros (matches the crisp Choi Min-hee Q&A style everywhere:
 % bold Pretendard sans-serif question directly above NanumMyeongjo serif answer, zero extra chrome).
+\newcommand{\qacolor}{ink}
 \newcommand{\qaquestion}[1]{\par\addvspace{11pt}\keeplines{5.5\baselineskip}%
-  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{\qacolor}#1}\par\nobreak\vspace{1.5pt}}
 \newcommand{\firstqaquestion}[1]{\par\nobreak\vspace{4pt}%
-  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{\qacolor}#1}\par\nobreak\vspace{1.5pt}}
 \newcommand{\leadqaquestion}[1]{%
-  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{\qacolor}#1}\par\nobreak\vspace{1.5pt}}
 \newcommand{\qacont}[1]{\par\nobreak\vspace{-1.5pt}%
-  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{\qacolor}#1}\par\nobreak\vspace{1.5pt}}
 
 \newcommand{\linkline}[1]{\par\nobreak\vspace{4pt}\noindent
   {\sffamily\fontsize{8.5}{11.5}\selectfont\color{muted}\raggedright
@@ -259,7 +290,7 @@
 \color{ink}
 \fontsize{10.5}{14.8}\selectfont
 
-% --- Opening Masthead directly above Part I (no printed Contents pages) ---
+% --- Opening Masthead directly above the first entry ---
 \cvname{$author$}
 \cvcontact{$subtitle$}
 
