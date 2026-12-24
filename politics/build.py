@@ -150,7 +150,7 @@ def normalize_source_text(text: str) -> str:
     )
 
 
-def parse_donga_article(md_path: Path, pub_date: str, created_us: int) -> dict:
+def parse_donga_article(md_path: Path, pub_date: str, created_us: int, lead_image: Path | None = None) -> dict:
     raw = normalize_source_text(md_path.read_text(encoding="utf-8"))
     paras = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
 
@@ -197,8 +197,11 @@ def parse_donga_article(md_path: Path, pub_date: str, created_us: int) -> dict:
     blocks: list[dict] = []
     if deck_lines:
         blocks.append({"kind": "pullquote", "text": "  \n".join(deck_lines)})
-    for bp in body_paras:
-        blocks.append({"kind": "para", "text": bp})
+    for bp_idx, bp in enumerate(body_paras):
+        if bp_idx == 0 and lead_image is not None and lead_image.exists():
+            blocks.append({"kind": "sidepara", "text": bp, "img": lead_image})
+        else:
+            blocks.append({"kind": "para", "text": bp})
 
     created = datetime.fromtimestamp(created_us / 1e6, KST)
     meta = f"동아일보 · {reporters} 기자 · {pub_date}" if reporters else f"동아일보 · {pub_date}"
@@ -355,7 +358,8 @@ def load_newspaper_entries(newspaper_dir: Path, keep_dir: Path) -> list[dict]:
     lee_files = sorted(newspaper_dir.glob("*김민석*정청래*6시간*.md"))
     if lee_files:
         # Matches Google Keep clip timestamp on 2026-12-24 13:12 KST (placed first of the 80m/81m pair)
-        out.append(parse_donga_article(lee_files[0], pub_date="2026.12.08", created_us=1798085530081643))
+        lee_photo = newspaper_dir / "135159490.1.jpg"
+        out.append(parse_donga_article(lee_files[0], pub_date="2026.12.08", created_us=1798085530081643, lead_image=lee_photo))
 
     han_files = sorted(newspaper_dir.glob("*빨간색 파일*.md"))
     if han_files:
@@ -578,7 +582,7 @@ def parse_entry(entry: dict) -> dict:
     elif p0.startswith("[이상렬의 시시각각]"):
         lines = [ln.strip() for ln in p0.splitlines() if ln.strip()]
         title = " ".join(lines)
-        meta = f"{paragraphs[1]} · {paragraphs[2]}"
+        meta = f"{paragraphs[1]} · {paragraphs[2]} · 입력 2026.12.11 00:17"
         frame = "cited"
         badge = "인용 칼럼 · 중앙일보"
         body_paras = paragraphs[3:]
