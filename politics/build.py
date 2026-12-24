@@ -200,15 +200,15 @@ def parse_donga_article(md_path: Path, pub_date: str, created_us: int, photos: l
     valid_photos = [ph for ph in (photos or []) if ph.exists()]
     if len(valid_photos) == 3 and len(body_paras) >= 7:
         # Place the 3 Dong-A Ilbo Blue House dinner photos alternating Right -> Left -> Right:
-        # Photo 1 (Right) beside para 1; Photo 2 (Left) beside para 4; Photo 3 (Right) beside paras 5-6; para 7 full-width.
+        # Photo 1 (Right) beside para 1; Photo 2 (Left) starting at para 3 ("김 대표는...") + para 4;
+        # Photo 3 (Right) beside paras 5-6; para 7 full-width.
         blocks.append({"kind": "sidepara", "text": body_paras[0], "img": valid_photos[0], "max_w": 50.0})
         blocks.append({"kind": "para", "text": body_paras[1]})
-        blocks.append({"kind": "para", "text": body_paras[2]})
         blocks.append({
-            "kind": "sidepara",
-            "text": body_paras[3],
+            "kind": "sidegroup",
+            "paras": [body_paras[2], body_paras[3]],
             "img": valid_photos[1],
-            "max_w": 32.0,
+            "max_w": 42.0,
             "align": "left",
         })
         blocks.append({
