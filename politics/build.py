@@ -1403,7 +1403,7 @@ def render_entry_markdown(
     return out
 
 
-def build_report(workdir: Path | None, output_pdf: Path) -> None:
+def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) -> None:
     root = Path(__file__).resolve().parent
     rough_md = root / "rough/index.md"
     keep_dir = root / "Keep"
@@ -1414,6 +1414,12 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
             raise SystemExit(f"Required executable not found: {exe}")
 
     raw_entries = load_rough_entries(rough_md, keep_dir)
+    if light:
+        raw_entries = [
+            e for e in raw_entries
+            if not e["text"].startswith("민주당 강경파의 필승")
+            and e.get("keep_name") not in ("깨달음.md", "생물.md")
+        ]
     parsed_entries = [parse_entry(e) for e in raw_entries]
 
     with tempfile.TemporaryDirectory(prefix="politics-report-") as tmp:
@@ -1507,8 +1513,13 @@ def main() -> None:
         default=Path(__file__).resolve().parent / "politics.pdf",
         help="output PDF path (default: politics/politics.pdf)",
     )
+    parser.add_argument(
+        "--light",
+        action="store_true",
+        help="exclude the closing meta-dialogues (pages 44+) and end after the Dong-A Ilbo pair (page 43)",
+    )
     args = parser.parse_args()
-    build_report(args.workdir, args.output.resolve())
+    build_report(args.workdir, args.output.resolve(), light=args.light)
 
 
 if __name__ == "__main__":
