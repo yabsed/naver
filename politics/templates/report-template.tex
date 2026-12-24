@@ -1,7 +1,7 @@
 % Politics Report XeLaTeX Template
-% Harmonised with cv-writing/templates/writing-template.tex and naver/meterial/build.py:
-% TeX Gyre Termes + NanumMyeongjo body, TeX Gyre Heros + Pretendard sans labels,
-% hyperlinked Contents pages, hierarchical PDF bookmarks, and strict widow/orphan/keep control.
+% Magazine layout: feature essays open on fresh pages, short notes share pages separated
+% by subtle full-width hairlines, external cited articles/transcripts appear in breakable
+% archival-tinted callout frames, and all Q&As share one unified clean sans-Q / serif-A style.
 \documentclass[11pt,a4paper]{article}
 \usepackage[left=23mm,right=23mm,top=17mm,bottom=19mm,footskip=10mm]{geometry}
 \usepackage{fontspec}
@@ -30,12 +30,17 @@
 
 \usepackage[protrusion=true,expansion=false]{microtype}
 \usepackage{xcolor,enumitem,needspace,fancyhdr,lastpage,graphicx,wrapfig,multicol}
+\usepackage[most]{tcolorbox}
+
 \definecolor{ink}{HTML}{202020}
+\definecolor{citeink}{HTML}{2B2B2B}
 \definecolor{muted}{HTML}{555555}
 \definecolor{subtle}{HTML}{767676}
 \definecolor{rulegray}{HTML}{B8B8B8}
 \definecolor{lightrule}{HTML}{DCDCDC}
-\definecolor{panelbg}{HTML}{F6F6F4}
+\definecolor{citebg}{HTML}{F6F5F0}
+\definecolor{citerule}{HTML}{8E8C84}
+\definecolor{citepullbg}{HTML}{ECEAE2}
 
 \usepackage[unicode,hidelinks,bookmarksnumbered=false,bookmarksopen=true,bookmarksopenlevel=1]{hyperref}
 \usepackage{bookmark}
@@ -71,16 +76,19 @@
 
 \makeatletter
 \newif\ifkeeping
+\newif\ifinsourcebox
 \newcommand{\keepon}{\par\keepingtrue\interlinepenalty=\@M
   \@beginparpenalty=\@M \@itempenalty=\@M \@endparpenalty=\@M}
 \newcommand{\keepoff}{\par\keepingfalse\interlinepenalty=\normalinterline\relax
   \@beginparpenalty=-\@lowpenalty \@itempenalty=-\@lowpenalty \@endparpenalty=-\@lowpenalty
   \normalwidows}
-% Skip \Needspace inside multicols, inside \keepon, or while wrapfig is actively wrapping lines.
+% Skip \Needspace inside multicols, inside \keepon, inside breakable tcolorbox, or mid-wrapfig.
 \newcommand{\keeplines}[1]{%
   \ifnum\col@number>\@ne\else
     \ifkeeping\else
-      \ifnum\c@WF@wrappedlines>\z@\else\Needspace{#1}\fi
+      \ifinsourcebox\else
+        \ifnum\c@WF@wrappedlines>\z@\else\Needspace{#1}\fi
+      \fi
     \fi
   \fi}
 \makeatother
@@ -89,46 +97,9 @@
 \setlist[enumerate]{leftmargin=15pt,labelsep=5pt,itemsep=2pt,topsep=4pt,parsep=0pt,partopsep=0pt}
 \providecommand{\tightlist}{\setlength{\parskip}{0pt}}
 
-% --- Masthead & Contents Page -------------------------------------------------
-\newcommand{\cvname}[1]{{\fontsize{29}{32}\selectfont #1\par}\vspace{2pt}}
-\newcommand{\cvcontact}[1]{{\sffamily\fontsize{9.4}{12.5}\selectfont\color{muted}#1\par}}
-\newcommand{\tocheader}[1]{%
-  \par\addvspace{14pt}%
-  {\sffamily\fontsize{10.2}{12}\selectfont\addfontfeatures{LetterSpace=10}\MakeUppercase{#1}\par}%
-  \nobreak\vspace{4pt}{\color{rulegray}\hrule height 0.3pt}\nobreak\vspace{2pt}}
-\newcommand{\pageno}[1]{{\sffamily\fontsize{9.0}{11}\selectfont\color{muted}#1}}
-\newcommand{\tocdate}[1]{{\sffamily\fontsize{8.4}{11}\selectfont\color{subtle}#1}}
-
-% Part row in Contents: #1 start label, #2 end label, #3 part title, #4 date subtitle
-\newcommand{\tocpart}[4]{%
-  \par\addvspace{13pt}\Needspace{5\baselineskip}%
-  \hyperref[#1]{\hbox to\linewidth{\strut{\fontsize{12.8}{15.5}\selectfont\bfseries #3}\hfill
-    \pageno{\pageref*{#1}--\pageref*{#2}}}}\par\nobreak
-  {\sffamily\fontsize{8.8}{11.5}\selectfont\color{muted}#4\par}\nobreak\vspace{4pt}}
-
-% Titled essay row in Contents: #1 entry label, #2 title, #3 short date
-\newcommand{\tocitem}[3]{%
-  \hyperref[#1]{\hbox to\linewidth{\strut
-    {\fontsize{9.6}{12.4}\selectfont #2}\enspace
-    {\color{rulegray}\leaders\hbox to 4.2pt{\hss.\hss}\hfill}\enspace
-    \hbox to 12.5mm{\hfill\tocdate{#3}}\hspace{2.5mm}%
-    \hbox to 5.5mm{\hfill\pageno{\pageref*{#1}}}}}\par\vspace{1.8pt}}
-
-% Untitled English note row in Contents (true italic serif)
-\newcommand{\tocnoteitem}[3]{%
-  \hyperref[#1]{\hbox to\linewidth{\strut
-    {\fontsize{9.3}{12.2}\selectfont\itshape\color{muted}#2}\enspace
-    {\color{lightrule}\leaders\hbox to 4.2pt{\hss.\hss}\hfill}\enspace
-    \hbox to 12.5mm{\hfill\tocdate{#3}}\hspace{2.5mm}%
-    \hbox to 5.5mm{\hfill\pageno{\pageref*{#1}}}}}\par\vspace{1.8pt}}
-
-% Untitled Korean note row in Contents (upright muted Hangul, no fake oblique slant)
-\newcommand{\tocnotehangulitem}[3]{%
-  \hyperref[#1]{\hbox to\linewidth{\strut
-    {\fontsize{9.3}{12.2}\selectfont\color{muted}#2}\enspace
-    {\color{lightrule}\leaders\hbox to 4.2pt{\hss.\hss}\hfill}\enspace
-    \hbox to 12.5mm{\hfill\tocdate{#3}}\hspace{2.5mm}%
-    \hbox to 5.5mm{\hfill\pageno{\pageref*{#1}}}}}\par\vspace{1.8pt}}
+% --- Opening Masthead (Page 1, no separate Contents pages) --------------------
+\newcommand{\cvname}[1]{{\fontsize{26}{29}\selectfont #1\par}\vspace{2pt}}
+\newcommand{\cvcontact}[1]{{\sffamily\fontsize{9.2}{12}\selectfont\color{muted}#1\par}\vspace{14pt}}
 
 % --- Body Part Section Heads --------------------------------------------------
 % #1 start label, #2 upper label (e.g. PART I · 3–6 DEC 2026), #3 part title, #4 bookmark title, #5 freshpage (1/0)
@@ -171,56 +142,83 @@
 \newcommand{\entrydeck}[1]{{\fontsize{10.4}{14.2}\selectfont\itshape\color{muted}\hyphenpenalty=10000 #1\par}\nobreak\vspace{3pt}}
 \newcommand{\entrymeta}[1]{{\sffamily\fontsize{8.8}{12.5}\selectfont\color{muted}#1\par}\nobreak\vspace{3.5pt}}
 
-% --- Inner Structural Elements ------------------------------------------------
+% --- Cited Primary-Source Exhibit Box (breakable across multiple pages!) ------
+% Visually sets apart external press articles, diplomatic excerpts, and interview transcripts
+% using a warm archival stone tint, crisp left accent bar, slightly smaller serif voice, and source badge.
+\newtcolorbox{citedbox}[1][]{%
+  enhanced,
+  breakable,
+  boxrule=0pt,
+  frame hidden,
+  borderline west={1.8pt}{0pt}{citerule},
+  colback=citebg,
+  coltext=citeink,
+  sharp corners,
+  left=5.5mm,
+  right=5.5mm,
+  top=4.5mm,
+  bottom=4.5mm,
+  topsep at break=3.5mm,
+  bottomsep at break=3.5mm,
+  before skip=0pt,
+  after skip=2pt,
+  before upper={%
+    \insourceboxtrue
+    \fontsize{9.9}{13.8}\selectfont
+    \setlength{\parindent}{0pt}%
+    \setlength{\parskip}{3.8pt minus 0.8pt}%
+    \normalwidows
+    \interlinepenalty=\normalinterline
+  },
+  #1
+}
+\newcommand{\citebadge}[2]{%
+  \noindent{\sffamily\fontsize{8.0}{10.5}\selectfont\bfseries\color{citerule}\addfontfeatures{LetterSpace=8}#1}\hfill
+  {\sffamily\fontsize{8.6}{10.5}\selectfont\color{subtle}#2}\par\nobreak
+  \vspace{3.5pt}{\color{lightrule}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
+\newcommand{\citetitle}[1]{%
+  \noindent\parbox[t]{\linewidth}{\fontsize{12.8}{16.2}\selectfont\bfseries\color{ink}\balancedlines #1\strut}\par\nobreak\vspace{2pt}}
+
+% --- Inner Structural Elements & Unified Clean Q&A Style ----------------------
 % IMPORTANT: Always call \leavevmode BEFORE opening inline font braces, and place \par OUTSIDE
 % the braces! Opening a TeX group in vertical mode around \par corrupts wrapfig's \everypar state.
 \newcommand{\sqbullet}{\raisebox{0.16ex}{\rule{0.58em}{0.58em}}}
 \newcommand{\innerheadA}[1]{\par\addvspace{13pt}\keeplines{8.5\baselineskip}%
-  \leavevmode{\sffamily\fontsize{10.6}{14}\selectfont\bfseries #1}\par\nobreak\vspace{1.5pt}}
+  \leavevmode{\sffamily\fontsize{10.4}{14}\selectfont\bfseries\color{ink} #1}\par\nobreak\vspace{1.5pt}}
 \makeatletter
 \newcommand{\innerheadB}[1]{\par\addvspace{11pt}\keeplines{4.5\baselineskip}%
   \leavevmode{\fontsize{10.7}{14.4}\selectfont\bfseries #1}\par
   \ifnum\c@WF@wrappedlines>\z@ \ifnum\c@WF@wrappedlines<3 \vspace{3.5pt}\WFclear \fi\fi
   \nobreak\vspace{1pt}}
 \makeatother
-\newcommand{\qaquestion}[1]{\par\addvspace{9pt}\keeplines{4.5\baselineskip}%
-  \leavevmode{\sffamily\fontsize{9.9}{13.8}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{0.5pt}}
-\newcommand{\firstqaquestion}[1]{\par\nobreak\vspace{4pt}%
-  \leavevmode{\sffamily\fontsize{9.9}{13.8}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{0.5pt}}
-\newcommand{\speakerhead}[2]{\par\addvspace{10pt}\keeplines{#1}%
-  \leavevmode{\sffamily\fontsize{8.6}{11}\selectfont\bfseries\color{muted}\addfontfeatures{LetterSpace=7}\MakeUppercase{#2}}\par\nobreak\vspace{1pt}}
-\newcommand{\firstspeakerhead}[1]{%
-  \leavevmode{\sffamily\fontsize{8.6}{11}\selectfont\bfseries\color{muted}\addfontfeatures{LetterSpace=7}\MakeUppercase{#1}}\par\nobreak\vspace{1pt}}
 
-\newcommand{\piecebreak}{\par\addvspace{9pt}%
-  \cleaders\hbox to 14mm{{\color{rulegray}\vrule height 0.3pt width 14mm}}\vskip 0.4pt
-  \nobreak\vskip 9pt}
+% Unified clean Q&A question macros (matches the crisp Choi Min-hee Q&A style everywhere:
+% bold Pretendard sans-serif question directly above NanumMyeongjo serif answer, zero extra chrome).
+\newcommand{\qaquestion}[1]{\par\addvspace{11pt}\keeplines{5.5\baselineskip}%
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+\newcommand{\firstqaquestion}[1]{\par\nobreak\vspace{4pt}%
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+\newcommand{\leadqaquestion}[1]{%
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
+\newcommand{\qacont}[1]{\par\nobreak\vspace{-1.5pt}%
+  \leavevmode{\sffamily\fontsize{9.9}{14.0}\selectfont\bfseries\color{ink}#1}\par\nobreak\vspace{1.5pt}}
 
 \newcommand{\linkline}[1]{\par\nobreak\vspace{4pt}\noindent
   {\sffamily\fontsize{8.5}{11.5}\selectfont\color{muted}\raggedright
    {\addfontfeatures{LetterSpace=8}LINK}\hspace{7pt}#1\par}}
 
-\newcommand{\attribline}[1]{\par\nobreak\vspace{2pt}%
-  {\fontsize{9.8}{13.6}\selectfont\itshape\color{muted}#1\par}}
+\newcommand{\attribline}[1]{\par\nobreak\vspace{3pt}%
+  {\fontsize{9.5}{13.2}\selectfont\itshape\color{muted}#1\par}}
 
 % Indented pull-quote / callout (unbreakable across pages)
 \newenvironment{pullquote}{%
   \par\addvspace{6pt}\keeplines{4\baselineskip}\noindent
   \begin{minipage}{\linewidth}%
   \setlength{\parskip}{3pt}%
-  \noindent{\color{rulegray}\vrule width 1.2pt}\hspace{8pt}%
+  \noindent{\color{citerule}\vrule width 1.2pt}\hspace{8pt}%
   \begin{minipage}{\dimexpr\linewidth-9.2pt\relax}%
-  \sffamily\fontsize{9.5}{13.5}\selectfont\color{muted}}%
+  \sffamily\fontsize{9.3}{13.4}\selectfont\color{muted}}%
  {\end{minipage}\end{minipage}\par\addvspace{6pt}}
-
-% Conversational prompt line in multi-turn reflections (respects wrapfig & glued to its response!)
-\newcommand{\turnprompt}[1]{%
-  \par\addvspace{11pt}\keeplines{7\baselineskip}%
-  \leavevmode{\sffamily\fontsize{10.0}{14.0}\selectfont\bfseries\color{ink}%
-   {\color{rulegray}\rule[0.18ex]{2.2pt}{1.55ex}}\hspace{6pt}#1}\par\nobreak\vspace{2pt}}
-\newcommand{\firstturnprompt}[1]{%
-  \leavevmode{\sffamily\fontsize{10.0}{14.0}\selectfont\bfseries\color{ink}%
-   {\color{rulegray}\rule[0.18ex]{2.2pt}{1.55ex}}\hspace{6pt}#1}\par\nobreak\vspace{2pt}}
 
 \newenvironment{notequote}{%
   \begin{list}{}{\leftmargin=11pt\rightmargin=0pt\topsep=2pt\partopsep=0pt\parsep=4pt\itemsep=0pt}%
@@ -237,7 +235,7 @@
   \def\sideimgpath{#1}\def\sideimgwidth{#2}%
   \par\noindent\begin{minipage}[t]{\dimexpr\linewidth-#2-\columnsep\relax}\setlength{\parskip}{5pt}}%
  {\end{minipage}\hfill
-  \raisebox{-\dimexpr\height-\ht\strutbox\relax}{\imgframe{\sideimgpath}{\sideimgwidth}}\par}
+  \raisebox{-\dimexpr\height-\ht\strutbox\relax}{\imgframe{\sideimgpath}{\sideimgwidth}}\par\vspace{3pt}}
 
 % 2x2 matched-width dossier panel (164mm exact width, atomic on one page)
 \newcommand{\dossiergrid}[4]{%
@@ -261,19 +259,9 @@
 \color{ink}
 \fontsize{10.5}{14.8}\selectfont
 
-% --- Front Contents Pages ---
-\begingroup
-\pagestyle{empty}
-\thispagestyle{empty}
+% --- Opening Masthead directly above Part I (no printed Contents pages) ---
 \cvname{$author$}
 \cvcontact{$subtitle$}
-\tocheader{Contents}
-$for(include-before)$
-$include-before$
-$endfor$
-\clearpage
-\endgroup
 
-% --- Main Chronological Report ---
 $body$
 \end{document}

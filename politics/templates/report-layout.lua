@@ -27,7 +27,8 @@ local function language(element)
 end
 Para, Plain, Header = language, language, language
 
-local inner = {
+local inner
+inner = {
   Div = function(block)
     if block.classes:includes('links') then
       local out = pandoc.List()
@@ -43,11 +44,22 @@ local inner = {
       out:insert(raw('\\end{pullquote}'))
       return out
     elseif block.classes:includes('qaq') then
-      local macro = block.attributes.first == '1' and '\\firstqaquestion' or '\\qaquestion'
+      local pos = block.attributes.pos or 'normal'
+      local macro = '\\qaquestion'
+      if pos == 'first' then
+        macro = '\\firstqaquestion'
+      elseif pos == 'lead' then
+        macro = '\\leadqaquestion'
+      elseif pos == 'cont' then
+        macro = '\\qacont'
+      end
       return raw(macro .. '{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
-    elseif block.classes:includes('prompt') then
-      local macro = block.attributes.first == '1' and '\\firstturnprompt' or '\\turnprompt'
-      return raw(macro .. '{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
+    elseif block.classes:includes('sidelead') then
+      local a = block.attributes
+      local out = pandoc.List({raw('\\begin{sideimage}{' .. a.img .. '}{' .. a.imgw .. 'mm}')})
+      out:extend(pandoc.walk_block(pandoc.Div(block.content), inner).content)
+      out:insert(raw('\\end{sideimage}'))
+      return out
     elseif block.classes:includes('attrib') then
       return raw('\\attribline{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
     end
@@ -99,18 +111,36 @@ local function entry(div)
     meta = tex(pandoc.utils.blocks_to_inlines(blocks:remove(1).content))
   end
 
-  local keep = a.keep == '1' and a.mode ~= 'side'
-  local body = glue(pandoc.walk_block(pandoc.Div(blocks), inner).content, keep)
-
   local bmode = a.breakmode or '0'
   local out = pandoc.List({
     raw('\\entrystart{' .. a.need .. 'mm}{' .. div.identifier .. '}{' .. (a.bmark or '') .. '}{' .. bmode .. '}')
   })
+
+  -- Cited primary-source exhibit: render inside a breakable archival-tinted tcolorbox.
+  if a.cited == '1' then
+    local body = pandoc.walk_block(pandoc.Div(blocks), inner).content
+    local box_opt = a.keep == '1' and '[breakable=false]' or ''
+    out:insert(raw('\\begin{citedbox}' .. box_opt))
+    out:insert(raw('\\citebadge{' .. (a.citebadge or 'CITED SOURCE') .. '}{' .. a.date .. '}'))
+    if title then out:insert(raw('\\citetitle{' .. title .. '}')) end
+    if meta then out:insert(raw('\\entrymeta{' .. meta .. '}')) end
+    out:extend(body)
+    out:insert(raw('\\end{citedbox}'))
+    if a.endmark then
+      out:insert(raw('\\entryendmark{' .. a.endmark .. '}'))
+    end
+    return out
+  end
+
+  local keep = a.keep == '1' and a.mode ~= 'side'
+  local body = glue(pandoc.walk_block(pandoc.Div(blocks), inner).content, keep)
+
   if keep then out:insert(raw('\\keepon')) end
   if title then
     out:insert(raw('\\notehead{' .. title .. '}{' .. a.date .. '}'))
   else
-    out:insert(raw('\\datehead{' .. a.date .. '}'))
+    local label = a.kicker or a.date
+    out:insert(raw('\\datehead{' .. label .. '}'))
   end
   if deck then out:insert(raw('\\entrydeck{' .. deck .. '}')) end
   if meta then out:insert(raw('\\entrymeta{' .. meta .. '}')) end
