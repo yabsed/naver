@@ -150,7 +150,7 @@ def normalize_source_text(text: str) -> str:
     )
 
 
-def parse_donga_article(md_path: Path, pub_date: str, created_us: int, lead_image: Path | None = None) -> dict:
+def parse_donga_article(md_path: Path, pub_date: str, created_us: int, photos: list[Path] | None = None) -> dict:
     raw = normalize_source_text(md_path.read_text(encoding="utf-8"))
     paras = [p.strip() for p in re.split(r"\n\s*\n", raw) if p.strip()]
 
@@ -197,11 +197,34 @@ def parse_donga_article(md_path: Path, pub_date: str, created_us: int, lead_imag
     blocks: list[dict] = []
     if deck_lines:
         blocks.append({"kind": "pullquote", "text": "  \n".join(deck_lines)})
-    for bp_idx, bp in enumerate(body_paras):
-        if bp_idx == 0 and lead_image is not None and lead_image.exists():
-            blocks.append({"kind": "sidepara", "text": bp, "img": lead_image})
-        else:
+    valid_photos = [ph for ph in (photos or []) if ph.exists()]
+    if len(valid_photos) == 3 and len(body_paras) >= 7:
+        # Place the 3 Dong-A Ilbo Blue House dinner photos alternating Right -> Left -> Right:
+        # Photo 1 (Right) beside para 1; Photo 2 (Left) beside para 4; Photo 3 (Right) beside paras 5-6; para 7 full-width.
+        blocks.append({"kind": "sidepara", "text": body_paras[0], "img": valid_photos[0], "max_w": 50.0})
+        blocks.append({"kind": "para", "text": body_paras[1]})
+        blocks.append({"kind": "para", "text": body_paras[2]})
+        blocks.append({
+            "kind": "sidepara",
+            "text": body_paras[3],
+            "img": valid_photos[1],
+            "max_w": 32.0,
+            "align": "left",
+        })
+        blocks.append({
+            "kind": "sidegroup",
+            "paras": [body_paras[4], body_paras[5]],
+            "img": valid_photos[2],
+            "max_w": 54.0,
+        })
+        for bp in body_paras[6:]:
             blocks.append({"kind": "para", "text": bp})
+    else:
+        for bp_idx, bp in enumerate(body_paras):
+            if bp_idx == 0 and valid_photos:
+                blocks.append({"kind": "sidepara", "text": bp, "img": valid_photos[0]})
+            else:
+                blocks.append({"kind": "para", "text": bp})
 
     created = datetime.fromtimestamp(created_us / 1e6, KST)
     meta = f"동아일보 · {reporters} 기자 · {pub_date}" if reporters else f"동아일보 · {pub_date}"
@@ -358,8 +381,12 @@ def load_newspaper_entries(newspaper_dir: Path, keep_dir: Path) -> list[dict]:
     lee_files = sorted(newspaper_dir.glob("*김민석*정청래*6시간*.md"))
     if lee_files:
         # Matches Google Keep clip timestamp on 2026-12-24 13:12 KST (placed first of the 80m/81m pair)
-        lee_photo = newspaper_dir / "135159490.1.jpg"
-        out.append(parse_donga_article(lee_files[0], pub_date="2026.12.08", created_us=1798085530081643, lead_image=lee_photo))
+        lee_photos = [
+            newspaper_dir / "135159490.1.jpg",
+            newspaper_dir / "135159444.1.jpg",
+            newspaper_dir / "135159448.1.jpg",
+        ]
+        out.append(parse_donga_article(lee_files[0], pub_date="2026.12.08", created_us=1798085530081643, photos=lee_photos))
 
     han_files = sorted(newspaper_dir.glob("*빨간색 파일*.md"))
     if han_files:
@@ -600,6 +627,14 @@ def parse_entry(entry: dict) -> dict:
         badge = "CHATGPT"
         side_lead_count = 2   # Scene line + first paragraph beside sushi photo
         body_paras = paragraphs[1:]
+    elif p0.startswith("11월 16일 방송의 마지막 10분은"):
+        frame = "gpt"
+        badge = "CHATGPT"
+        side_lead_count = 1
+    elif p0.startswith("이번 조희대 대법원장 탄핵을 둘러싸고"):
+        custom_img = Path(__file__).resolve().parent / "rough/jh_20260816_27.png"
+        if custom_img.exists():
+            image = custom_img
     elif p0.startswith("HUMAN:"):
         frame = "gpt"
         badge = "DIALOGUE WITH CHATGPT"
@@ -676,11 +711,12 @@ def parse_entry(entry: dict) -> dict:
                         continue
                     cleaned_para = re.sub(r"\*\*(.+?)\*\*", r"\1", sp)
                     # Attach Yangjangpi dinner photo at top of Turn 2 reply,
-                    # and Jung Chung-rae photo right at top of Turn 3 reply!
+                    # and the plenary impeachment session photo at top of Turn 3 reply!
+                    plenary_img = Path(__file__).resolve().parent / "newspaper/26c74e88-4ea7-4517-aef5-eec3e72c8056.png"
                     if sp_idx == 0 and cleaned_para.startswith("청와대 정무수석의 서면브리핑만 보면") and entry.get("dinner_image"):
                         blocks.append({"kind": "sidepara", "text": cleaned_para, "img": entry["dinner_image"]})
-                    elif sp_idx == 0 and cleaned_para.startswith("12월 7일 밤 청와대 만찬부터") and entry.get("maebul_image"):
-                        blocks.append({"kind": "sidepara", "text": cleaned_para, "img": entry["maebul_image"]})
+                    elif sp_idx == 0 and cleaned_para.startswith("12월 7일 밤 청와대 만찬부터") and plenary_img.exists():
+                        blocks.append({"kind": "sidepara", "text": cleaned_para, "img": plenary_img, "max_w": 52.0})
                     else:
                         blocks.append({"kind": "para", "text": cleaned_para})
 
@@ -852,9 +888,16 @@ def estimate_head_mm(parsed: dict) -> float:
 def block_lines(block: dict, col_width_mm: float) -> int:
     if "lines_override" in block:
         return block["lines_override"]
+    if block["kind"] == "photopair":
+        return 10
     per_line = col_width_mm / EM_MM
     lines = 0
-    raw_lines = block.get("lines") if "lines" in block else (block.get("text", "").splitlines() or [""])
+    if "paras" in block:
+        raw_lines = block["paras"]
+    elif "lines" in block:
+        raw_lines = block["lines"]
+    else:
+        raw_lines = block.get("text", "").splitlines() or [""]
     for ln in raw_lines:
         lines += max(1, math.ceil(text_units(ln) / per_line))
     return max(1, lines)
@@ -1056,10 +1099,32 @@ def render_entry_markdown(
         if b["kind"] == "sidepara":
             sp_img_path, sp_img_size = get_img(b["img"])
             w, h = sp_img_size
-            if w > 54.0:
-                h = h * (54.0 / w)
-                w = 54.0
-            out += ["", f'::: {{.sidelead img="{sp_img_path}" imgw="{w:.1f}"}}', "", b["text"], "", ":::", ""]
+            max_w = b.get("max_w", 54.0)
+            if w > max_w:
+                h = h * (max_w / w)
+                w = max_w
+            align_attr = f' align="{b["align"]}"' if b.get("align") else ""
+            out += ["", f'::: {{.sidelead img="{sp_img_path}" imgw="{w:.1f}"{align_attr}}}', "", b["text"], "", ":::", ""]
+            continue
+
+        if b["kind"] == "sidegroup":
+            sp_img_path, sp_img_size = get_img(b["img"])
+            w, h = sp_img_size
+            max_w = b.get("max_w", 54.0)
+            if w > max_w:
+                h = h * (max_w / w)
+                w = max_w
+            align_attr = f' align="{b["align"]}"' if b.get("align") else ""
+            out += ["", f'::: {{.sidelead img="{sp_img_path}" imgw="{w:.1f}"{align_attr}}}']
+            for p_txt in b["paras"]:
+                out += ["", p_txt]
+            out += ["", ":::", ""]
+            continue
+
+        if b["kind"] == "photopair":
+            p1 = get_img(b["imgs"][0], crisp=True)[0]
+            p2 = get_img(b["imgs"][1], crisp=True)[0]
+            out += raw_latex(f"\\photopair{{{p1}}}{{{p2}}}")
             continue
 
         # Move the Maebul Show photo directly beneath Section 4's heading!

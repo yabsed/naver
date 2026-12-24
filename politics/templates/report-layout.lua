@@ -68,9 +68,10 @@ inner = {
       return raw(macro .. '{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
     elseif block.classes:includes('sidelead') then
       local a = block.attributes
-      local out = pandoc.List({raw('\\begin{sideimage}{' .. a.img .. '}{' .. a.imgw .. 'mm}')})
+      local env = a.align == 'left' and 'sideimageleft' or 'sideimage'
+      local out = pandoc.List({raw('\\begin{' .. env .. '}{' .. a.img .. '}{' .. a.imgw .. 'mm}')})
       out:extend(pandoc.walk_block(pandoc.Div(block.content), inner).content)
-      out:insert(raw('\\end{sideimage}'))
+      out:insert(raw('\\end{' .. env .. '}'))
       return out
     elseif block.classes:includes('keepgroup') then
       local out = pandoc.List({raw('\\par\\noindent\\begin{minipage}{\\linewidth}\\setlength{\\parskip}{4.8pt}')})

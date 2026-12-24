@@ -284,6 +284,18 @@
  {\end{minipage}\hfill
   \raisebox{-\dimexpr\height-\ht\strutbox\relax}{\imgframe{\sideimgpath}{\sideimgwidth}}\par\vspace{3pt}}
 
+\newenvironment{sideimageleft}[2]{%
+  \par\noindent\raisebox{-\dimexpr\height-\ht\strutbox\relax}{\imgframe{#1}{#2}}\hfill
+  \begin{minipage}[t]{\dimexpr\linewidth-#2-\columnsep\relax}\setlength{\parskip}{5pt}}%
+ {\end{minipage}\par\vspace{3pt}}
+
+% Matched 2-up horizontal photo pair inside a cited/gpt box (unbreakable)
+\newcommand{\photopair}[2]{%
+  \par\addvspace{2pt}\noindent
+  \begin{minipage}{\linewidth}\centering
+    \imgframe{#1}{0.38\linewidth}\hspace{5mm}\imgframe{#2}{0.38\linewidth}%
+  \end{minipage}\par\addvspace{2pt}}
+
 % 2x2 matched-width dossier panel (164mm exact width, atomic on one page)
 \newcommand{\dossiergrid}[4]{%
   \par\addvspace{12pt}\Needspace{186mm}\noindent
