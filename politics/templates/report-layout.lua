@@ -43,6 +43,18 @@ inner = {
       out:extend(block.content)
       out:insert(raw('\\end{pullquote}'))
       return out
+    elseif block.classes:includes('gptprior') then
+      return raw('\\gptprior{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
+    elseif block.classes:includes('gptq') then
+      local sep = block.attributes.sep == '1' and '1' or '0'
+      -- Join lines inside one user prompt with tight \\ (0pt extra gap)
+      local parts = {}
+      for _, b in ipairs(block.content) do
+        if b.t == 'Para' or b.t == 'Plain' then
+          parts[#parts + 1] = tex(b.content)
+        end
+      end
+      return raw('\\gptprompt{' .. sep .. '}{' .. table.concat(parts, '\\\\\n') .. '}')
     elseif block.classes:includes('qaq') then
       local pos = block.attributes.pos or 'normal'
       local macro = '\\qaquestion'
@@ -61,7 +73,7 @@ inner = {
       out:insert(raw('\\end{sideimage}'))
       return out
     elseif block.classes:includes('keepgroup') then
-      local out = pandoc.List({raw('\\par\\addvspace{6pt}\\noindent\\begin{minipage}{\\linewidth}\\setlength{\\parskip}{4.8pt}')})
+      local out = pandoc.List({raw('\\par\\noindent\\begin{minipage}{\\linewidth}\\setlength{\\parskip}{4.8pt}')})
       out:extend(pandoc.walk_block(pandoc.Div(block.content), inner).content)
       out:insert(raw('\\end{minipage}\\par'))
       return out
@@ -136,7 +148,16 @@ local function entry(div)
 
   -- ChatGPT-generated piece or dialogue (cool slate-blue frame)
   if a.frame == 'gpt' then
-    local body = pandoc.walk_block(pandoc.Div(blocks), inner).content
+    local gpt_inner = {}
+    for k, v in pairs(inner) do gpt_inner[k] = v end
+    gpt_inner.Header = function(block)
+      if block.level == 3 then
+        return raw('\\innerheadA{' .. tex(block.content) .. '}')
+      else
+        return raw('\\gptsubhead{' .. tex(block.content) .. '}')
+      end
+    end
+    local body = pandoc.walk_block(pandoc.Div(blocks), gpt_inner).content
     local box_opt = a.keep == '1' and '[breakable=false]' or ''
     out:insert(raw('\\begin{gptbox}' .. box_opt))
     out:insert(raw('\\renewcommand{\\qacolor}{gptq}'))

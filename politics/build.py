@@ -107,6 +107,10 @@ def norm(text: str) -> str:
     return re.sub(r"\s+", " ", text.replace("\u200b", "").replace("\ufeff", "")).strip()
 
 
+def norm_loose(text: str) -> str:
+    return re.sub(r"[\s,.:;!?…·'’\"“”()\-—]+", "", text.replace("\u200b", "").replace("\ufeff", ""))
+
+
 def format_date(dt: datetime) -> str:
     return f"{dt.day} {MONTHS[dt.month - 1]} {dt.year}"
 
@@ -173,17 +177,22 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
             continue
 
         np_part = norm(part)
+        lp_part = norm_loose(part)
         candidates = []
         for note in notes:
             data = note["data"]
-            ktxt = norm((data.get("title", "") + "\n" + data.get("textContent", "")).strip())
+            raw_k = (data.get("title", "") + "\n" + data.get("textContent", "")).strip()
+            ktxt = norm(raw_k)
             if not ktxt:
                 continue
+            lktxt = norm_loose(raw_k)
             if np_part == ktxt:
-                candidates.append((3, len(data.get("attachments", [])), note["edited"], note))
+                candidates.append((4, len(data.get("attachments", [])), note["edited"], note))
             elif np_part in ktxt:
+                candidates.append((3, len(data.get("attachments", [])), note["edited"], note))
+            elif lp_part in lktxt:
                 candidates.append((2, len(data.get("attachments", [])), note["edited"], note))
-            elif np_part[:60] in ktxt:
+            elif np_part[:60] in ktxt or (len(lp_part) >= 12 and lp_part[:36] in lktxt):
                 candidates.append((1, len(data.get("attachments", [])), note["edited"], note))
         if not candidates:
             raise SystemExit(f"No Keep note matched rough section #{index + 1}: {part[:80]!r}")
@@ -191,18 +200,22 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
         best = candidates[0][3]
 
         grouped_texts = [part]
-        ktxt_full = norm((best["data"].get("title", "") + "\n" + best["data"].get("textContent", "")).strip())
+        best_raw = (best["data"].get("title", "") + "\n" + best["data"].get("textContent", "")).strip()
+        ktxt_full = norm(best_raw)
+        lktxt_full = norm_loose(best_raw)
         while index + 1 < len(parts):
             nxt = parts[index + 1]
             if nxt.startswith("!["):
                 break
             np_nxt = norm(nxt)
-            if np_nxt in ktxt_full:
+            lp_nxt = norm_loose(nxt)
+            if np_nxt in ktxt_full or (lp_nxt and lp_nxt in lktxt_full):
                 index += 1
                 grouped_texts.append(nxt)
             elif len(grouped_texts) > 1 and not any(
                 np_nxt in norm((n["data"].get("title", "") + "\n" + n["data"].get("textContent", "")).strip())
                 or np_nxt[:60] in norm((n["data"].get("title", "") + "\n" + n["data"].get("textContent", "")).strip())
+                or (len(lp_nxt) >= 12 and lp_nxt[:36] in norm_loose((n["data"].get("title", "") + "\n" + n["data"].get("textContent", "")).strip()))
                 for n in notes
             ):
                 # Absorb newly appended turns in rough/index.md after the Keep export snapshot.
@@ -233,7 +246,38 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
         })
         index += 1
 
-    return sort_chronologically(entries)
+    ordered = sort_chronologically(entries)
+
+    # Merge the Dec 7 Yangjangpi dinner + 80-minute midnight meeting pair into a single
+    # ChatGPT dialogue using the original 3-turn conversation in politics/rough/idea.md.
+    idea_md = rough_md.parent / "idea.md"
+    if idea_md.exists():
+        merged: list[dict] = []
+        i = 0
+        while i < len(ordered):
+            cur = ordered[i]
+            if (
+                cur["text"].startswith("청와대 정무수석의 서면브리핑만 보면 12월 7일 저녁은")
+                and i + 1 < len(ordered)
+                and ordered[i + 1]["text"].startswith("12월 7일 밤 청와대 만찬부터 12월 22일 국무회의까지")
+            ):
+                nxt = ordered[i + 1]
+                merged.append({
+                    **cur,
+                    "text": idea_md.read_text(encoding="utf-8").replace("\u200b", "").replace("\ufeff", "").strip(),
+                    "idea_dialogue": True,
+                    "dinner_image": cur["image"],
+                    "maebul_image": nxt["image"],
+                    "image": None,
+                    "dossier": nxt["dossier"],
+                })
+                i += 2
+                continue
+            merged.append(cur)
+            i += 1
+        ordered = merged
+
+    return ordered
 
 
 def sort_chronologically(entries: list[dict]) -> list[dict]:
@@ -341,11 +385,12 @@ def parse_entry(entry: dict) -> dict:
     elif p0.startswith("HUMAN:"):
         frame = "gpt"
         badge = "DIALOGUE WITH CHATGPT"
-        side_lead_count = 2   # First two question paragraphs beside Jeong Young-jin photo
-    elif p0.startswith("민주당 강경파의 필승전략이 너무 귀여워"):
+    elif p0.startswith("민주당 강경파의 필승"):
         frame = "gpt"
         badge = "DIALOGUE WITH CHATGPT"
-        side_lead_count = 2   # Opening question + first answer paragraph beside Jung Chung-rae photo
+    elif entry.get("idea_dialogue"):
+        frame = "gpt"
+        badge = "DIALOGUE WITH CHATGPT"
     elif p0.startswith("청와대 정무수석의 서면브리핑만 보면 12월 7일 저녁은"):
         title = "양장피 만찬의 실제 내용과 분위기"
     elif p0.startswith("12월 7일 밤 청와대 만찬부터 12월 22일 국무회의까지"):
@@ -364,40 +409,104 @@ def parse_entry(entry: dict) -> dict:
     # --- Build structured body blocks ---
     blocks: list[dict] = []
 
-    # Case 1: Entry 40 (Jeong Young-jin channel dialogue with ChatGPT) — unified Q&A style
-    if p0.startswith("HUMAN:"):
+    # Case 0: Unified 3-turn ChatGPT dialogue from politics/rough/idea.md
+    if entry.get("idea_dialogue"):
+        segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
+        for seg_idx, seg in enumerate(segments):
+            s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
+            if seg_idx % 2 == 0:
+                q_lines: list[str] = []
+                had_prior_gpt = False
+                for q_idx, sp in enumerate(s_paras):
+                    if seg_idx == 0 and q_idx == 0 and sp.startswith("12월의 이 ‘청와대의 침묵’이"):
+                        # Tail end of GPT's previous turn before the user replies: upright serif + turn divider below.
+                        blocks.append({"kind": "gptprior", "text": f"… {sp}"})
+                        had_prior_gpt = True
+                        continue
+                    for ln in sp.splitlines():
+                        ln = ln.strip()
+                        if ln:
+                            q_lines.append(ln)
+                if q_lines:
+                    blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0 or had_prior_gpt})
+            else:
+                for sp_idx, sp in enumerate(s_paras):
+                    if sp.startswith("### "):
+                        blocks.append({"kind": "h4", "text": sp[4:].strip()})
+                        continue
+                    lines = [ln.strip() for ln in sp.splitlines() if ln.strip()]
+                    if len(lines) == 1 and lines[0].startswith("**") and lines[0].endswith("**") and len(lines[0]) < 80:
+                        blocks.append({"kind": "h4", "text": lines[0][2:-2].strip()})
+                        continue
+                    if len(lines) >= 2 and lines[0].startswith("**") and lines[0].endswith("**") and len(lines[0]) < 80:
+                        blocks.append({"kind": "h4", "text": lines[0][2:-2].strip()})
+                        rest_text = " ".join(lines[1:])
+                        blocks.append({"kind": "para", "text": re.sub(r"\*\*(.+?)\*\*", r"\1", rest_text)})
+                        continue
+                    if all(ln.startswith(("* ", "1. ", "2. ", "3. ")) for ln in lines):
+                        list_lines = []
+                        for ln in lines:
+                            m_prefix = re.match(r"^(\*\s+|\d+\.\s+)(.*)$", ln)
+                            marker, rest = (m_prefix.group(1), m_prefix.group(2)) if m_prefix else ("- ", ln)
+                            colon_m = re.match(r"^\*\*([^*]+:)\*\*\s*(.*)$", rest)
+                            if colon_m:
+                                body_clean = re.sub(r"\*\*(.+?)\*\*", r"\1", colon_m.group(2))
+                                list_lines.append(f"{marker}**{colon_m.group(1)}** {body_clean}")
+                            else:
+                                list_lines.append(f"{marker}{re.sub(r'\*\*(.+?)\*\*', r'\1', rest)}")
+                        blocks.append({"kind": "list", "text": "\n".join(list_lines)})
+                        continue
+                    cleaned_para = re.sub(r"\*\*(.+?)\*\*", r"\1", sp)
+                    # Attach Yangjangpi dinner photo at top of Turn 2 reply,
+                    # and Jung Chung-rae photo right at top of Turn 3 reply!
+                    if sp_idx == 0 and cleaned_para.startswith("청와대 정무수석의 서면브리핑만 보면") and entry.get("dinner_image"):
+                        blocks.append({"kind": "sidepara", "text": cleaned_para, "img": entry["dinner_image"]})
+                    elif sp_idx == 0 and cleaned_para.startswith("12월 7일 밤 청와대 만찬부터") and entry.get("maebul_image"):
+                        blocks.append({"kind": "sidepara", "text": cleaned_para, "img": entry["maebul_image"]})
+                    else:
+                        blocks.append({"kind": "para", "text": cleaned_para})
+
+    # Case 1: Entry 40 (Jeong Young-jin channel dialogue with ChatGPT) — white prompt cards + reply photo
+    elif p0.startswith("HUMAN:"):
         turns = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
+        used_photo = False
         for t_idx, turn in enumerate(turns):
             t_paras = [tp.strip() for tp in re.split(r"\n\s*\n", turn) if tp.strip()]
             first_p = t_paras[0]
             if first_p.startswith("HUMAN:"):
                 t_paras[0] = first_p[len("HUMAN:") :].strip()
-                for q_idx, qp in enumerate(t_paras):
-                    if not qp:
-                        continue
-                    pos = "lead" if (t_idx == 0 and q_idx == 0) else ("cont" if q_idx > 0 else "normal")
-                    blocks.append({"kind": "qaq", "text": qp, "pos": pos})
+                q_lines = [qp for qp in t_paras if qp]
+                blocks.append({"kind": "gptq", "lines": q_lines, "sep": t_idx > 0})
             else:
                 if first_p.startswith("ChatGPT:"):
                     t_paras[0] = first_p[len("ChatGPT:") :].strip()
-                for ap in t_paras:
-                    if ap:
+                for a_idx, ap in enumerate(t_paras):
+                    if not ap:
+                        continue
+                    if not used_photo and a_idx == 0 and image is not None:
+                        blocks.append({"kind": "sidepara", "text": ap, "img": image})
+                        used_photo = True
+                    else:
                         blocks.append({"kind": "para", "text": ap})
+        image = None
 
-    # Case 2: Entry 46 (Closing 7-turn dialogue with ChatGPT) — unified Q&A style
-    elif p0.startswith("민주당 강경파의 필승전략이 너무 귀여워"):
+    # Case 2: Entry 46 (Closing 7-turn dialogue with ChatGPT) — white prompt cards + reply photo
+    elif p0.startswith("민주당 강경파의 필승"):
         segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
+        used_photo = False
         for seg_idx, seg in enumerate(segments):
             s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
             if seg_idx % 2 == 0:
-                for q_idx, sp in enumerate(s_paras):
-                    lines = [ln.strip() for ln in sp.splitlines() if ln.strip()]
-                    q_text = " ".join(lines)
-                    pos = "lead" if (seg_idx == 0 and q_idx == 0) else ("cont" if q_idx > 0 else "normal")
-                    blocks.append({"kind": "qaq", "text": q_text, "pos": pos})
+                q_lines = [" ".join(ln.strip() for ln in sp.splitlines() if ln.strip()) for sp in s_paras]
+                blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
             else:
-                for sp in s_paras:
-                    blocks.append({"kind": "para", "text": sp})
+                for a_idx, sp in enumerate(s_paras):
+                    if not used_photo and a_idx == 0 and image is not None:
+                        blocks.append({"kind": "sidepara", "text": sp, "img": image})
+                        used_photo = True
+                    else:
+                        blocks.append({"kind": "para", "text": sp})
+        image = None
 
     # Case 3: Sisa Journal Q&A transcript (Entry 37)
     elif title and title.startswith("[단독] 최민희 비공개 간담회"):
@@ -444,7 +553,9 @@ def parse_entry(entry: dict) -> dict:
                 blocks.append({"kind": "para", "text": style_colon_lead(bp)})
 
     # Bookmark label
-    if title:
+    if entry.get("idea_dialogue"):
+        bmark_label = "양장피 만찬과 80분 독대의 행간 (ChatGPT 대화)"
+    elif title:
         bmark_label = title
     else:
         flat_p0 = re.sub(r"\s+", " ", p0.strip())
@@ -522,7 +633,8 @@ def block_lines(block: dict, col_width_mm: float) -> int:
         return block["lines_override"]
     per_line = col_width_mm / EM_MM
     lines = 0
-    for ln in block.get("text", "").splitlines() or [""]:
+    raw_lines = block.get("lines") if "lines" in block else (block.get("text", "").splitlines() or [""])
+    for ln in raw_lines:
         lines += max(1, math.ceil(text_units(ln) / per_line))
     return max(1, lines)
 
@@ -533,9 +645,18 @@ def emit_block(block: dict, idx: int, blocks: list[dict]) -> list[str]:
         return ["", f"### `\\sqbullet\\enspace`{{=latex}}{block['text']}", ""]
     if kind == "h4":
         return ["", f"#### {block['text']}", ""]
+    if kind == "gptprior":
+        return ["", "::: gptprior", block["text"], ":::", ""]
+    if kind == "gptq":
+        sep = "1" if block.get("sep") else "0"
+        esc_lines = [re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", ln) for ln in block["lines"]]
+        return ["", f'::: {{.gptq sep="{sep}"}}', "\n\n".join(esc_lines), ":::", ""]
     if kind == "qaq":
         pos = block.get("pos", "normal")
-        return ["", f'::: {{.qaq pos="{pos}"}}', block["text"], ":::", ""]
+        q_txt = re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", block["text"])
+        return ["", f'::: {{.qaq pos="{pos}"}}', q_txt, ":::", ""]
+    if kind == "list":
+        return ["", block["text"], ""]
     if kind == "pullquote":
         return ["", "::: pullquote", block["text"], ":::", ""]
     if kind == "attrib":
@@ -658,7 +779,7 @@ def render_entry_markdown(
     keepgroup_from: int | None = None
     if parsed["frame"] == "gpt" and blocks:
         last_q_idx = next(
-            (i for i in range(len(blocks) - 1, -1, -1) if blocks[i]["kind"] == "qaq" and blocks[i].get("pos") != "cont"),
+            (i for i in range(len(blocks) - 1, -1, -1) if blocks[i]["kind"] == "gptq"),
             None,
         )
         if last_q_idx is not None and last_q_idx > 2 and sum(full_lines[last_q_idx:]) <= 18:
@@ -710,6 +831,16 @@ def render_entry_markdown(
         if idx in tail_marks:
             out += raw_latex(tail_marks[idx])
 
+        # Inline sideimage inside a breakable framed box (e.g. Yangjangpi dinner & Maebul Show photos)
+        if b["kind"] == "sidepara":
+            sp_img_path, sp_img_size = get_img(b["img"])
+            w, h = sp_img_size
+            if w > 54.0:
+                h = h * (54.0 / w)
+                w = 54.0
+            out += ["", f'::: {{.sidelead img="{sp_img_path}" imgw="{w:.1f}"}}', "", b["text"], "", ":::", ""]
+            continue
+
         # Move the Maebul Show photo directly beneath Section 4's heading!
         if inline_sec_prefix and b["kind"] == "h4" and b["text"].startswith(inline_sec_prefix):
             sec_img_path, sec_img_size = get_img(inline_sec_img)
@@ -721,11 +852,12 @@ def render_entry_markdown(
         out += emit_block(b, idx, blocks)
 
     if keepgroup_from is not None:
+        out += raw_latex("\\gptturnsep")
         out += ["", "::: keepgroup"]
         for idx in range(keepgroup_from, len(blocks)):
             b = blocks[idx]
-            if idx == keepgroup_from and b["kind"] == "qaq":
-                b = {**b, "pos": "lead"}
+            if idx == keepgroup_from and b["kind"] == "gptq":
+                b = {**b, "sep": False}
             out += emit_block(b, idx, blocks)
         out += ["", ":::", ""]
 
@@ -738,6 +870,10 @@ def render_entry_markdown(
 
     if parsed["dossier"]:
         d_paths = [get_img(src, crisp=True)[0] for src in parsed["dossier"]]
+        if is_framed:
+            out += ["", ":::::::", ""]
+            out += raw_latex(f"\\clearpage\\dossiergrid{{{d_paths[0]}}}{{{d_paths[1]}}}{{{d_paths[2]}}}{{{d_paths[3]}}}")
+            return out
         out += raw_latex(
             f"\\entryfinish\\dossiergrid{{{d_paths[0]}}}{{{d_paths[1]}}}{{{d_paths[2]}}}{{{d_paths[3]}}}"
         )

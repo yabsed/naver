@@ -42,11 +42,13 @@
 \definecolor{lightrule}{HTML}{DCDCDC}
 \definecolor{citebg}{HTML}{F6F5F0}
 \definecolor{citerule}{HTML}{8E8C84}
-\definecolor{gptbg}{HTML}{F0F5FC}
+\definecolor{gptbg}{HTML}{F2F6FC}
 \definecolor{gptrule}{HTML}{4A76A8}
-\definecolor{gptline}{HTML}{CBD9EA}
+\definecolor{gptturn}{HTML}{6E94BE}
+\definecolor{gptline}{HTML}{C6D6EA}
 \definecolor{gptink}{HTML}{1E293B}
-\definecolor{gptq}{HTML}{16324F}
+\definecolor{gptprev}{HTML}{4A5C70}
+\definecolor{gptq}{HTML}{10263D}
 
 \usepackage[unicode,hidelinks,bookmarksnumbered=false,bookmarksopen=true,bookmarksopenlevel=1]{hyperref}
 \usepackage{bookmark}
@@ -99,8 +101,8 @@
   \fi}
 \makeatother
 
-\setlist[itemize]{leftmargin=11pt,labelsep=6pt,itemsep=2pt,topsep=4pt,parsep=0pt,partopsep=0pt,label=\raisebox{0.3pt}{\tiny\textbullet}}
-\setlist[enumerate]{leftmargin=15pt,labelsep=5pt,itemsep=2pt,topsep=4pt,parsep=0pt,partopsep=0pt}
+\setlist[itemize]{leftmargin=13pt,labelsep=6pt,itemsep=4pt,topsep=4pt,parsep=0pt,partopsep=0pt,label=\raisebox{0.5pt}{\scriptsize\textbullet}}
+\setlist[enumerate]{leftmargin=16pt,labelsep=5pt,itemsep=4pt,topsep=4pt,parsep=0pt,partopsep=0pt}
 \providecommand{\tightlist}{\setlength{\parskip}{0pt}}
 
 % --- Opening Masthead (Page 1, flows directly into first entry) ---------------
@@ -208,6 +210,25 @@
   \vspace{3.5pt}{\color{gptline}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
 \newcommand{\gpttitle}[1]{%
   \noindent\parbox[t]{\linewidth}{\fontsize{13.2}{16.6}\selectfont\bfseries\color{gptq}\balancedlines #1\strut}\par\nobreak\vspace{3pt}}
+% Tail of GPT's prior turn opening a mid-conversation excerpt (upright serif, softly muted)
+\newcommand{\gptprior}[1]{%
+  \par{\fontsize{10.0}{14.2}\selectfont\color{gptprev}#1\par}}
+% Distinct horizontal rule between turns inside multi-turn ChatGPT dialogues (auto-vanishes at page top)
+\newcommand{\gptturnsep}{%
+  \par\addvspace{16pt}%
+  \cleaders\hbox to\linewidth{{\color{gptturn}\vrule height 0.85pt width\linewidth}}\vskip 0.85pt
+  \nobreak\vskip 12pt}
+% Unified newspaper/book serif typography for User prompts inside gptbox:
+% no inner box, no sans/serif clash — bold deep-navy Myeongjo (11.2pt) with tight internal lines,
+% clearly separated from the prior turn by the crisp 0.85pt horizontal rule above.
+\newcommand{\gptprompt}[2]{%
+  \ifnum#1=1 \gptturnsep \else \par\addvspace{2pt} \fi
+  {\fontsize{11.2}{15.0}\selectfont\bfseries\color{gptq}%
+   \setlength{\parskip}{0pt}\noindent #2\par}%
+  \nobreak\vspace{5pt}}
+% Subordinate internal subheading inside a ChatGPT reply (same serif family, smaller & softer steel-blue)
+\newcommand{\gptsubhead}[1]{\par\addvspace{9pt}%
+  \leavevmode{\fontsize{9.8}{13.6}\selectfont\bfseries\color{gptrule}#1}\par\nobreak\vspace{0.5pt}}
 
 % --- Inner Structural Elements & Unified Clean Q&A Style ----------------------
 % IMPORTANT: Always call \leavevmode BEFORE opening inline font braces, and place \par OUTSIDE
@@ -217,7 +238,7 @@
   \leavevmode{\sffamily\fontsize{10.4}{14}\selectfont\bfseries\color{ink} #1}\par\nobreak\vspace{1.5pt}}
 \makeatletter
 \newcommand{\innerheadB}[1]{\par\addvspace{11pt}\keeplines{4.5\baselineskip}%
-  \leavevmode{\fontsize{10.7}{14.4}\selectfont\bfseries #1}\par
+  \leavevmode{\fontsize{10.5}{14.2}\selectfont\bfseries\color{\qacolor} #1}\par
   \ifnum\c@WF@wrappedlines>\z@ \ifnum\c@WF@wrappedlines<3 \vspace{3.5pt}\WFclear \fi\fi
   \nobreak\vspace{1pt}}
 \makeatother
