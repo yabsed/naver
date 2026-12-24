@@ -131,20 +131,32 @@
     \hbox to 5.5mm{\hfill\pageno{\pageref*{#1}}}}}\par\vspace{1.8pt}}
 
 % --- Body Part Section Heads --------------------------------------------------
-% #1 start label, #2 upper label (e.g. PART I · 3–6 DEC 2026), #3 part title, #4 bookmark title
-\newcommand{\partsection}[4]{%
-  \par\addvspace{22pt}\Needspace{14\baselineskip}%
+% #1 start label, #2 upper label (e.g. PART I · 3–6 DEC 2026), #3 part title, #4 bookmark title, #5 freshpage (1/0)
+\newcommand{\partsection}[5]{%
+  \ifnum#5=1 \clearpage\else\par\fi
   \phantomsection\label{#1}\pdfbookmark[1]{#4}{bm-#1}%
   {\sffamily\fontsize{8.8}{11}\selectfont\color{muted}\addfontfeatures{LetterSpace=9}\MakeUppercase{#2}\par}%
-  \nobreak\vspace{2pt}%
-  {\fontsize{16.5}{20}\selectfont\bfseries #3\par}%
-  \nobreak\vspace{4.5pt}{\color{rulegray}\hrule height 0.4pt}\nobreak\vspace{2pt}}
+  \nobreak\vspace{2.5pt}%
+  {\fontsize{17.5}{21}\selectfont\bfseries #3\par}%
+  \nobreak\vspace{5pt}{\color{ink}\hrule height 0.5pt}\nobreak\vspace{4pt}}
 
 % --- Entry Headers ------------------------------------------------------------
 \newcommand{\cvdate}[1]{{\sffamily\fontsize{9.2}{11.5}\selectfont\color{muted}#1}}
-% #1 needspace, #2 label id, #3 bookmark text
-\newcommand{\entrystart}[3]{%
-  \par\addvspace{19pt}\Needspace{#1}%
+% Full-width hairline divider between entries on the same page; set as \cleaders so it
+% automatically vanishes if a page break falls right before the next entry.
+\newcommand{\entrydivider}{%
+  \par\addvspace{20pt}%
+  \cleaders\hbox to\linewidth{{\color{lightrule}\vrule height 0.4pt width\linewidth}}\vskip 0.4pt
+  \nobreak\vskip 16pt}
+% #1 needspace, #2 label id, #3 bookmark text, #4 breakmode (0=flow with divider, 1=fresh page, 2=first under part)
+\newcommand{\entrystart}[4]{%
+  \ifnum#4=1
+    \clearpage
+  \else\ifnum#4=2
+    \par\addvspace{12pt}\Needspace{#1}%
+  \else
+    \par\Needspace{\dimexpr#1+13mm\relax}\entrydivider
+  \fi\fi
   \phantomsection\label{#2}\pdfbookmark[2]{#3}{bm-#2}}
 \newcommand{\entryendmark}[1]{\label{#1}}
 
@@ -153,10 +165,11 @@
 \newcommand{\entryrow}[3]{%
   \noindent\parbox[t]{\dimexpr\linewidth-31mm\relax}{#1\balancedlines #2\strut}\hfill
   \parbox[t]{29mm}{\raggedleft\leavevmode\cvdate{#3}\strut}\par\nobreak}
-\newcommand{\notehead}[2]{\entryrow{\fontsize{13.4}{16.6}\selectfont\bfseries}{#1}{#2}\vspace{1.5pt}}
-\newcommand{\datehead}[1]{\noindent\hfill\cvdate{#1}\par\nobreak\vspace{-2pt}}
-\newcommand{\entrydeck}[1]{{\fontsize{10.4}{14.2}\selectfont\itshape\color{muted}\hyphenpenalty=10000 #1\par}\nobreak\vspace{2.5pt}}
-\newcommand{\entrymeta}[1]{{\sffamily\fontsize{8.8}{12.5}\selectfont\color{muted}#1\par}\nobreak\vspace{3pt}}
+\newcommand{\notehead}[2]{\entryrow{\fontsize{13.8}{17.0}\selectfont\bfseries}{#1}{#2}\vspace{2pt}}
+\newcommand{\datehead}[1]{%
+  \noindent{\sffamily\fontsize{8.6}{11}\selectfont\color{muted}\addfontfeatures{LetterSpace=9}\MakeUppercase{#1}}\par\nobreak\vspace{3.5pt}}
+\newcommand{\entrydeck}[1]{{\fontsize{10.4}{14.2}\selectfont\itshape\color{muted}\hyphenpenalty=10000 #1\par}\nobreak\vspace{3pt}}
+\newcommand{\entrymeta}[1]{{\sffamily\fontsize{8.8}{12.5}\selectfont\color{muted}#1\par}\nobreak\vspace{3.5pt}}
 
 % --- Inner Structural Elements ------------------------------------------------
 % IMPORTANT: Always call \leavevmode BEFORE opening inline font braces, and place \par OUTSIDE

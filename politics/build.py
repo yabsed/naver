@@ -486,6 +486,7 @@ def parse_entry(entry: dict) -> dict:
         "blocks": blocks,
         "toc_label": toc_label,
         "toc_titled": toc_titled,
+        "char_len": len(raw),
         "created": entry["created"],
         "date_str": format_date(entry["created"]),
         "short_date": format_short_date(entry["created"]),
@@ -548,6 +549,7 @@ def block_lines(block: dict, col_width_mm: float) -> int:
 def render_entry_markdown(
     parsed: dict,
     entry_id: str,
+    break_mode: int,
     end_mark: str | None,
     workdir: Path,
     image_cache: dict[Path, tuple[Path, tuple[float, float]]],
@@ -650,6 +652,7 @@ def render_entry_markdown(
         f'date="{parsed["date_str"]}"',
         f'need="{need_mm:.0f}"',
         f'bmark="{bmark}"',
+        f'breakmode="{break_mode}"',
     ]
     if keep_whole:
         attrs.append('keep="1"')
@@ -782,9 +785,10 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
                 f"\\tocpart{{{start_id}}}{{{end_id}}}{{{escape_latex(part_heading)}}}{{{escape_latex(part['dates'])}}}"
             )
 
+            fresh_part = "1" if p_idx > 0 else "0"
             body_lines += [
                 "",
-                f'::: {{.parthead id="{start_id}" kicker="{kicker}" title="{part["title"]}" bmark="{escape_bookmark(part_heading)}"}}',
+                f'::: {{.parthead id="{start_id}" kicker="{kicker}" title="{part["title"]}" bmark="{escape_bookmark(part_heading)}" fresh="{fresh_part}"}}',
                 ":::",
                 "",
             ]
@@ -801,9 +805,27 @@ def build_report(workdir: Path | None, output_pdf: Path) -> None:
                     macro = "\\tocnoteitem"
                 toc_rows.append(f"{macro}{{{entry_id}}}{{{label_tex}}}{{{parsed['short_date']}}}")
 
+                # Magazine layout: long/feature essays start on a fresh page (break_mode=1),
+                # the first piece right beneath a Part heading uses break_mode=2 (no divider),
+                # and short notes flow together separated by a clean full-width divider (break_mode=0).
+                # Exception: when a lone short epigraph precedes a feature essay on an otherwise empty
+                # page (Part I #1->#2, or Part IV #42->#43 after a full-page essay), pair them with a divider.
+                is_feature = parsed["char_len"] >= 1650
+                prev_is_lone_short = (
+                    (p_idx == 0 and i_idx == 1)
+                    or (parsed["title"] and parsed["title"].startswith("밀실의 정합성"))
+                )
+                if i_idx == 0:
+                    break_mode = 2
+                elif is_feature and not prev_is_lone_short:
+                    break_mode = 1
+                else:
+                    break_mode = 0
+
                 body_lines += render_entry_markdown(
                     parsed,
                     entry_id=entry_id,
+                    break_mode=break_mode,
                     end_mark=end_id if is_last_in_part else None,
                     workdir=wdir,
                     image_cache=image_cache,

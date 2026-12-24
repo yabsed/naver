@@ -102,8 +102,9 @@ local function entry(div)
   local keep = a.keep == '1' and a.mode ~= 'side'
   local body = glue(pandoc.walk_block(pandoc.Div(blocks), inner).content, keep)
 
+  local bmode = a.breakmode or '0'
   local out = pandoc.List({
-    raw('\\entrystart{' .. a.need .. 'mm}{' .. div.identifier .. '}{' .. (a.bmark or '') .. '}')
+    raw('\\entrystart{' .. a.need .. 'mm}{' .. div.identifier .. '}{' .. (a.bmark or '') .. '}{' .. bmode .. '}')
   })
   if keep then out:insert(raw('\\keepon')) end
   if title then
@@ -134,7 +135,8 @@ function Pandoc(doc)
   for _, block in ipairs(doc.blocks) do
     if block.t == 'Div' and block.classes:includes('parthead') then
       local a = block.attributes
-      output:insert(raw('\\partsection{' .. block.identifier .. '}{' .. a.kicker .. '}{' .. a.title .. '}{' .. a.bmark .. '}'))
+      local fresh = a.fresh or '0'
+      output:insert(raw('\\partsection{' .. block.identifier .. '}{' .. a.kicker .. '}{' .. a.title .. '}{' .. a.bmark .. '}{' .. fresh .. '}'))
     elseif block.t == 'Div' and block.classes:includes('entry') then
       output:extend(entry(block))
     else
