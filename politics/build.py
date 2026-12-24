@@ -243,7 +243,18 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
         ktxt_full = norm((best["data"].get("title", "") + "\n" + best["data"].get("textContent", "")).strip())
         while index + 1 < len(parts):
             nxt = parts[index + 1]
-            if not nxt.startswith("![") and norm(nxt) in ktxt_full:
+            if nxt.startswith("!["):
+                break
+            np_nxt = norm(nxt)
+            if np_nxt in ktxt_full:
+                index += 1
+                grouped_texts.append(nxt)
+            elif len(grouped_texts) > 1 and not any(
+                np_nxt in norm((n["data"].get("title", "") + "\n" + n["data"].get("textContent", "")).strip())
+                or np_nxt[:60] in norm((n["data"].get("title", "") + "\n" + n["data"].get("textContent", "")).strip())
+                for n in notes
+            ):
+                # Allow newly appended turns in rough/index.md after the Keep export snapshot.
                 index += 1
                 grouped_texts.append(nxt)
             else:
@@ -608,25 +619,30 @@ def render_entry_markdown(
         first_lines = min(5, full_lines[0] if full_lines else 3)
         need_mm = head_mm + first_lines * LINE_MM + 8.0
 
-    # Tail protection for long entries that span across pages: keep last TAIL_LINES lines together.
+    # Tail protection for long entries that span across pages: keep last TAIL_LINES lines together,
+    # and if the entry ends with a short conversational turn (<= 18 lines), keep that whole closing turn together.
     tail_marks: dict[int, str] = {}
     if not keep_whole and mode != "side" and blocks:
-        rest = 0
-        for pos in range(len(blocks) - 1, -1, -1):
-            b = blocks[pos]
-            b_ln = full_lines[pos]
-            if rest + b_ln < TAIL_LINES and pos > 0:
-                rest += b_ln
-                continue
-            wanted = max(3, TAIL_LINES - rest)
-            if b["kind"] == "para" and b_ln > wanted + 1:
-                penalties = " ".join(["10000"] * (wanted - 1) + ["0"])
-                tail_marks[pos] = f"\\widowpenalties={wanted} {penalties}\\relax"
-                if pos + 1 < len(blocks):
-                    tail_marks[pos + 1] = "\\nobreak\\keepon"
-            elif pos > 0:
-                tail_marks[pos] = "\\keepon"
-            break
+        last_prompt_idx = next((i for i in range(len(blocks) - 1, -1, -1) if blocks[i]["kind"] == "prompt"), None)
+        if last_prompt_idx is not None and last_prompt_idx > 0 and sum(full_lines[last_prompt_idx:]) <= 18:
+            tail_marks[last_prompt_idx] = "\\keepon"
+        else:
+            rest = 0
+            for pos in range(len(blocks) - 1, -1, -1):
+                b = blocks[pos]
+                b_ln = full_lines[pos]
+                if rest + b_ln < TAIL_LINES and pos > 0:
+                    rest += b_ln
+                    continue
+                wanted = max(3, TAIL_LINES - rest)
+                if b["kind"] == "para" and b_ln > wanted + 1:
+                    penalties = " ".join(["10000"] * (wanted - 1) + ["0"])
+                    tail_marks[pos] = f"\\widowpenalties={wanted} {penalties}\\relax"
+                    if pos + 1 < len(blocks):
+                        tail_marks[pos + 1] = "\\nobreak\\keepon"
+                elif pos > 0:
+                    tail_marks[pos] = "\\keepon"
+                break
 
     bmark = escape_bookmark(f"{parsed['short_date']} — {parsed['toc_label']}").replace('"', "''")
     attrs = [
