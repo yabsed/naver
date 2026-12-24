@@ -147,6 +147,33 @@ local function entry(div)
     return out
   end
 
+  -- Red Room epilogue dialogue (soft crimson frame, final entry only)
+  if a.frame == 'red' then
+    local red_inner = {}
+    for k, v in pairs(inner) do red_inner[k] = v end
+    red_inner.Div = function(block)
+      if block.classes:includes('gptq') then
+        local sep = block.attributes.sep == '1' and '1' or '0'
+        local parts = {}
+        for _, b in ipairs(block.content) do
+          if b.t == 'Para' or b.t == 'Plain' then
+            parts[#parts + 1] = tex(b.content)
+          end
+        end
+        return raw('\\redprompt{' .. sep .. '}{' .. table.concat(parts, '\\\\\n') .. '}')
+      end
+      return inner.Div(block)
+    end
+    local body = pandoc.walk_block(pandoc.Div(blocks), red_inner).content
+    local box_opt = a.keep == '1' and '[breakable=false]' or ''
+    out:insert(raw('\\begin{redbox}' .. box_opt))
+    out:insert(raw('\\renewcommand{\\qacolor}{redq}'))
+    out:insert(raw('\\redbadge{' .. (a.badge or 'DIALOGUE WITH CHATGPT') .. '}{' .. a.date .. '}'))
+    out:extend(body)
+    out:insert(raw('\\end{redbox}'))
+    return out
+  end
+
   -- ChatGPT-generated piece or dialogue (cool slate-blue frame)
   if a.frame == 'gpt' then
     local gpt_inner = {}

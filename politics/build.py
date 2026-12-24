@@ -369,6 +369,125 @@ def parse_park_highlight(full_md_path: Path, keep_dir: Path, created_us: int) ->
     }
 
 
+def clean_gpt_prose(text: str) -> str:
+    """Strip inline markdown bold/code highlights inside serif ChatGPT body paragraphs."""
+    out = re.sub(r"`\"([^\"]+)\"`", r"“\1”", text)
+    out = re.sub(r"`([^`]+)`", r"\1", out)
+    out = re.sub(r"\*\*(.+?)\*\*", r"\1", out)
+    return out
+
+
+def abbreviate_quoted_passage(passage: str) -> str:
+    """Condense a long copy-pasted prior-turn GPT excerpt into a clean word-boundary bookend quote."""
+    clean = re.sub(r"\s+", " ", clean_gpt_prose(passage)).strip().strip("“”\"")
+    words = clean.split(" ")
+    if len(words) > 20:
+        head = " ".join(words[:10]).rstrip(" ,·.")
+        tail = " ".join(words[-10:]).lstrip(" ,·")
+        if not tail.endswith((".", "!", "?", "…")):
+            tail = tail + "…"
+        return f"“{head} … {tail}”"
+    return f"“{clean}”"
+
+
+def load_epilogue_entry(epilogue_md: Path) -> dict | None:
+    if not epilogue_md.exists():
+        return None
+    raw = normalize_source_text(epilogue_md.read_text(encoding="utf-8")).strip()
+    if not raw:
+        return None
+
+    segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
+    # Exclude the final "소름이다. 그런 거엿다니 ㅎㄷㄷ" exchange from the PDF without altering 깨달음.md
+    if len(segments) >= 4 and segments[-2].startswith("소름이다."):
+        segments = segments[:-2]
+    blocks: list[dict] = []
+    prev_answer_norm = ""
+
+    for seg_idx, seg in enumerate(segments):
+        s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
+        if seg_idx % 2 == 0:
+            if any(sp.startswith(">") for sp in s_paras):
+                combined_parts: list[str] = []
+                for sp in s_paras:
+                    if sp.startswith(">"):
+                        v_lines = [ln.lstrip(">").strip() for ln in sp.splitlines() if ln.strip()]
+                        joined_v = "\\\\".join(v_lines)
+                        combined_parts.append(f"`\\gptverse{{{joined_v}}}`{{=latex}}")
+                    else:
+                        txt = " ".join(ln.strip() for ln in sp.splitlines() if ln.strip())
+                        txt = (
+                            txt.replace("정수엿던", "정수였던")
+                            .replace("깨달앗다.", "깨달았다.")
+                            .replace("거엿다니", "거였다니")
+                        )
+                        txt = re.sub(r'"([^"]+)"', r"“\1”", txt)
+                        combined_parts.append(txt)
+                blocks.append({"kind": "gptq", "lines": [" ".join(combined_parts)], "sep": seg_idx > 0})
+                continue
+
+            q_lines = []
+            if (
+                len(s_paras) >= 2
+                and len(s_paras[0]) >= 120
+                and (norm_loose(s_paras[0])[:40] in prev_answer_norm or s_paras[-1].startswith("설명해라"))
+            ):
+                abb = abbreviate_quoted_passage(s_paras[0])
+                q_lines.append(f"`\\gptquoteref{{{abb}}}`{{=latex}}")
+                for sp in s_paras[1:]:
+                    q_lines.append(" ".join(ln.strip() for ln in sp.splitlines() if ln.strip()))
+            else:
+                for sp in s_paras:
+                    txt = " ".join(ln.strip() for ln in sp.splitlines() if ln.strip())
+                    txt = (
+                        txt.replace("정수엿던", "정수였던")
+                        .replace("깨달앗다.", "깨달았다.")
+                        .replace("거엿다니", "거였다니")
+                    )
+                    txt = re.sub(r'"([^"]+)"', r"“\1”", txt)
+                    q_lines.append(txt)
+            blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
+        else:
+            prev_answer_norm = norm_loose(seg)
+            for sp in s_paras:
+                if sp.startswith("### "):
+                    blocks.append({"kind": "h4", "text": clean_gpt_prose(sp[4:].strip())})
+                else:
+                    blocks.append({"kind": "para", "text": clean_gpt_prose(sp)})
+
+    created = datetime(2026, 12, 24, 19, 0, 0, tzinfo=KST)
+    first_q = segments[0].splitlines()[0].strip() if segments else "에필로그 대화"
+    return {
+        "rough_order": 999,
+        "text": raw,
+        "created": created,
+        "created_us": int(created.timestamp() * 1e6),
+        "edited": created,
+        "keep_name": epilogue_md.name,
+        "image": None,
+        "annotations": [],
+        "preparsed": {
+            "title": None,
+            "deck": None,
+            "meta": None,
+            "kicker": None,
+            "frame": "red",
+            "badge": "DIALOGUE WITH CHATGPT",
+            "side_lead_count": 0,
+            "blocks": blocks,
+            "bmark_label": shorten_label(first_q),
+            "char_len": len(raw),
+            "fresh_page": True,
+            "created": created,
+            "date_str": format_date(created),
+            "short_date": format_short_date(created),
+            "image": None,
+            "inline_image_section": None,
+            "annotations": [],
+        },
+    }
+
+
 def load_newspaper_entries(newspaper_dir: Path, keep_dir: Path) -> list[dict]:
     if not newspaper_dir.exists():
         return []
@@ -518,6 +637,10 @@ def load_rough_entries(rough_md: Path, keep_dir: Path) -> list[dict]:
             merged.append(cur)
             i += 1
         ordered = merged
+
+    epilogue = load_epilogue_entry(rough_md.parent / "깨달음.md")
+    if epilogue is not None:
+        ordered.append(epilogue)
 
     return ordered
 
@@ -911,6 +1034,9 @@ def emit_block(block: dict, idx: int, blocks: list[dict]) -> list[str]:
         return ["", f"#### {block['text']}", ""]
     if kind == "gptprior":
         return ["", "::: gptprior", block["text"], ":::", ""]
+    if kind == "gptverse":
+        joined_v = "\\\\\n".join(f"\\koreantext{{}}{ln}\\latintext{{}}" for ln in block["lines"])
+        return raw_latex(f"\\gptverse{{{joined_v}}}")
     if kind == "gptq":
         sep = "1" if block.get("sep") else "0"
         esc_lines = [re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", ln) for ln in block["lines"]]
@@ -1096,6 +1222,18 @@ def render_entry_markdown(
             out += raw_latex(tail_marks[idx])
 
         # Inline sideimage inside a breakable framed box (e.g. Yangjangpi dinner & Maebul Show photos)
+        if b["kind"] == "wrappara":
+            sp_img_path, sp_img_size = get_img(b["img"])
+            w, h = sp_img_size
+            max_w = b.get("max_w", 54.0)
+            if w > max_w:
+                h = h * (max_w / w)
+                w = max_w
+            out += raw_latex(f"\\leadimage{{{sp_img_path}}}{{{w:.1f}mm}}")
+            out += ["", b["text"], ""]
+            out += raw_latex("\\entryfinish")
+            continue
+
         if b["kind"] == "sidepara":
             sp_img_path, sp_img_size = get_img(b["img"])
             w, h = sp_img_size
