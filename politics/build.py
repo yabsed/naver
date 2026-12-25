@@ -27,7 +27,7 @@ import tempfile
 
 from PIL import Image
 
-TITLE = "3–24 December 2026"
+TITLE = "23 September – 24 December 2026"
 
 KST = timezone(timedelta(hours=9))
 MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -45,6 +45,8 @@ KEEP_WHOLE_MM = 128.0   # entries up to this estimated height never split across
 TAIL_LINES = 6          # long entries carry at least 6 closing lines onto a spillover page
 
 PARK_THUMBNAIL_IMAGE = "1798033074495.1590668504.png"
+SUPREME_COURT_PART1_IMAGE = "1a0ccbb6cb1.9080e9533b29c6fb.jpg"
+SUPREME_COURT_PART2_IMAGE = "1a0ce7b39e8.99820bc37c12853e.jpg"
 
 # Explicit standfirsts (decks) for titled essays whose second paragraph is a standfirst.
 TITLES_WITH_DECK = {
@@ -65,6 +67,7 @@ TITLES_WITH_DECK = {
 
 # Explicit titles that have no separate standfirst paragraph (body starts directly at P1).
 TITLES_WITHOUT_DECK = {
+    "Who Chooses South Korea’s Supreme Court?",
     "South Korea’s conservatives have their eyes on power in 2030",
     "Worry about South Korean politics as Geoffrey Hinton worries about AI",
     "The Napoleon Alignment Problem",
@@ -129,7 +132,7 @@ def load_keep_notes(keep_dir: Path) -> list[dict]:
             continue
         created = datetime.fromtimestamp(c_us / 1e6, KST)
         edited = datetime.fromtimestamp(e_us / 1e6, KST) if e_us else created
-        if created >= datetime(2026, 11, 20, tzinfo=KST):
+        if created >= datetime(2026, 9, 1, tzinfo=KST):
             notes.append({
                 "path": path,
                 "name": path.name,
@@ -886,6 +889,11 @@ def parse_entry(entry: dict) -> dict:
     elif p0 in TITLES_WITHOUT_DECK:
         title = p0
         body_paras = paragraphs[1:]
+        if title == "Who Chooses South Korea’s Supreme Court?":
+            keep_dir = Path(__file__).resolve().parent / "Keep"
+            part1_img = keep_dir / SUPREME_COURT_PART1_IMAGE
+            if part1_img.exists():
+                image = part1_img
 
     # --- Build structured body blocks ---
     blocks: list[dict] = []
@@ -1014,7 +1022,13 @@ def parse_entry(entry: dict) -> dict:
     # Case 4: Standard essays, primary texts, and short notes
     else:
         for bp_idx, bp in enumerate(body_paras):
-            if title and title.startswith("[이상렬의 시시각각]") and bp.startswith("독재정권 때도 없던 대법원장 탄핵"):
+            if bp == "===":
+                part2_img = Path(__file__).resolve().parent / "Keep" / SUPREME_COURT_PART2_IMAGE
+                if title == "Who Chooses South Korea’s Supreme Court?" and part2_img.exists():
+                    blocks.append({"kind": "piecebreak_img", "img": part2_img})
+                else:
+                    blocks.append({"kind": "raw", "latex": "\\piecebreak"})
+            elif title and title.startswith("[이상렬의 시시각각]") and bp.startswith("독재정권 때도 없던 대법원장 탄핵"):
                 lines = [ln.strip() for ln in bp.splitlines() if ln.strip()]
                 blocks.append({"kind": "pullquote", "text": "  \n".join(lines)})
             elif bp.startswith("— Excerpt from Joint Communique"):
@@ -1328,6 +1342,13 @@ def render_entry_markdown(
         if idx in tail_marks:
             out += raw_latex(tail_marks[idx])
 
+        if b["kind"] == "piecebreak_img":
+            pb_img_path, pb_img_size = get_img(b["img"])
+            out += raw_latex(f"\\WFclear\\Needspace{{{pb_img_size[1] + 18:.0f}mm}}")
+            out += raw_latex("\\piecebreak")
+            out += raw_latex(f"\\leadimage{{{pb_img_path}}}{{{pb_img_size[0]:.1f}mm}}")
+            continue
+
         # Inline sideimage inside a breakable framed box (e.g. Yangjangpi dinner & Maebul Show photos)
         if b["kind"] == "wrappara":
             sp_img_path, sp_img_size = get_img(b["img"])
@@ -1435,14 +1456,19 @@ def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) ->
             # Keep a lone short epigraph paired with the feature essay immediately following it
             # so no single short note gets stranded alone on a page.
             prev_is_lone_short = (
-                idx == 2
+                (parsed["title"] == "Squandering the Silicon Advantage")
                 or (parsed["title"] == "1980 came to me")
                 or (parsed["title"] == "America must wake up to the dangers of AI")
                 or (parsed["title"] and parsed["title"].startswith("밀실의 정합성"))
             )
+            starts_dec_sequence = (
+                idx > 1
+                and parsed["blocks"]
+                and parsed["blocks"][0].get("text", "").startswith("Why should the United States rely")
+            )
             if idx == 1:
                 break_mode = 2
-            elif is_feature and not prev_is_lone_short:
+            elif (is_feature and not prev_is_lone_short) or starts_dec_sequence:
                 break_mode = 1
             else:
                 break_mode = 0

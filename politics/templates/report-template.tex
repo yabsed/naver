@@ -128,6 +128,11 @@
   \par\addvspace{20pt}%
   \cleaders\hbox to\linewidth{{\color{lightrule}\vrule height 0.4pt width\linewidth}}\vskip 0.4pt
   \nobreak\vskip 16pt}
+% Short hairline rule for internal part breaks (===) inside a single entry
+\newcommand{\piecebreak}{%
+  \par\addvspace{9pt}%
+  \cleaders\hbox to 14mm{{\color{rulegray}\vrule height 0.3pt width 14mm}}\vskip 0.4pt
+  \nobreak\vskip 9pt}
 % #1 needspace, #2 label id, #3 bookmark text, #4 breakmode (0=flow with divider, 1=fresh page, 2=first entry on page 1)
 \newcommand{\entrystart}[4]{%
   \ifnum#4=1
