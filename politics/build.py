@@ -1803,6 +1803,14 @@ def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) ->
         ]
         raw_entries.extend(load_gemini_light_entries(root / "gemini-talk"))
     parsed_entries = [parse_entry(e) for e in raw_entries]
+    if light:
+        for p in parsed_entries:
+            if p.get("badge") == "DIALOGUE WITH CHATGPT":
+                p["badge"] = "DIALOGUE WITH GEMINI"
+            elif p.get("badge") == "CHATGPT":
+                p["badge"] = "GEMINI"
+            if "(ChatGPT 대화)" in p.get("bmark_label", ""):
+                p["bmark_label"] = p["bmark_label"].replace("(ChatGPT 대화)", "(Gemini 대화)")
 
     with tempfile.TemporaryDirectory(prefix="politics-report-") as tmp:
         wdir = workdir.resolve() if workdir else Path(tmp)
