@@ -135,8 +135,9 @@ local function entry(div)
   end
 
   local bmode = a.breakmode or '0'
+  local bmark = (a.bmark or ''):gsub('([%%#&_])', '\\%1')
   local out = pandoc.List({
-    raw('\\entrystart{' .. a.need .. 'mm}{' .. div.identifier .. '}{' .. (a.bmark or '') .. '}{' .. bmode .. '}')
+    raw('\\entrystart{' .. a.need .. 'mm}{' .. div.identifier .. '}{' .. bmark .. '}{' .. bmode .. '}')
   })
 
   -- Cited primary-source exhibit (warm archival stone frame)

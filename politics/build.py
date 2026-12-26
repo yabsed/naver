@@ -1431,10 +1431,122 @@ def render_entry_markdown(
 
 
 def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
-    """Load the closing Gemini Q&A (01_문답.md + 01.png) and final editorial (02_*.md + 02.png) for politics-light.pdf."""
+    """Load the closing Yonhap Gallup clip, Gemini Q&As, and final editorial for politics-light.pdf."""
     out: list[dict] = []
     if not gemini_dir.exists():
         return out
+
+    yna_candidates = sorted(gemini_dir.glob("법원 신뢰도 41%*.md"))
+    if yna_candidates:
+        yna_md = yna_candidates[0]
+        raw_yna = normalize_source_text(yna_md.read_text(encoding="utf-8")).replace("％", "%")
+        paras_yna = [p.strip() for p in re.split(r"\n\s*\n", raw_yna) if p.strip()]
+        yna_title = ""
+        yna_reporter = ""
+        yna_deck: list[str] = []
+        yna_body: list[str] = []
+        in_body = False
+        skip_img_meta = 0
+        for p in paras_yna:
+            if p.startswith("# ") and not yna_title:
+                yna_title = p[2:].replace(r"\[", "[").replace(r"\]", "]").strip()
+                continue
+            if not in_body:
+                if p == "---":
+                    in_body = True
+                elif "· 연합뉴스" in p and not p.startswith("Source:"):
+                    yna_reporter = p.split("· 연합뉴스")[0].strip()
+                continue
+            if p.startswith("## "):
+                yna_deck = [ln.strip() for ln in p[3:].splitlines() if ln.strip()]
+                continue
+            if "@yna.co.kr" in p or "저작권자(c) 연합뉴스" in p or "제보는 카카오톡" in p:
+                break
+            if p.startswith("__이미지 확대__") or p.startswith("!["):
+                skip_img_meta = 2
+                continue
+            if skip_img_meta > 0 and (
+                (p.startswith("**") and p.endswith("**"))
+                or p in (r"\[연합뉴스 자료사진\]", "[연합뉴스 자료사진]")
+            ):
+                skip_img_meta -= 1
+                continue
+            skip_img_meta = 0
+            yna_body.append(p)
+
+        yna_deck = [re.sub(r"'([^'\n]+)'", r"‘\1’", ln) for ln in yna_deck]
+        yna_body = [
+            re.sub(
+                r"'([^'\n]+)'",
+                r"‘\1’",
+                bp.replace("), 사법부 및 사법개혁 논의',", "), ‘사법부 및 사법개혁 논의’,"),
+            )
+            for bp in yna_body
+        ]
+
+        yna_photos = [
+            ph for ph in (gemini_dir / "yna_gallup_01.jpg", gemini_dir / "yna_gallup_02.jpg")
+            if ph.exists()
+        ]
+        yna_blocks: list[dict] = []
+        if yna_deck:
+            yna_blocks.append({"kind": "pullquote", "text": "  \n".join(yna_deck)})
+        if len(yna_photos) == 2 and len(yna_body) >= 13:
+            yna_blocks.append({
+                "kind": "sidegroup",
+                "paras": yna_body[0:3],
+                "img": yna_photos[0],
+                "max_w": 54.0,
+            })
+            for bp in yna_body[3:9]:
+                yna_blocks.append({"kind": "para", "text": bp})
+            yna_blocks.append({
+                "kind": "sidegroup",
+                "paras": yna_body[9:13],
+                "img": yna_photos[1],
+                "max_w": 54.0,
+                "align": "left",
+            })
+            for bp in yna_body[13:]:
+                yna_blocks.append({"kind": "para", "text": bp})
+        else:
+            for bp_idx, bp in enumerate(yna_body):
+                if bp_idx == 0 and yna_photos:
+                    yna_blocks.append({"kind": "sidepara", "text": bp, "img": yna_photos[0], "max_w": 54.0})
+                else:
+                    yna_blocks.append({"kind": "para", "text": bp})
+
+        created0 = datetime(2026, 12, 26, 14, 50, 0, tzinfo=KST)
+        yna_meta = f"연합뉴스 · {yna_reporter} 기자 · 2026.11.06" if yna_reporter else "연합뉴스 · 2026.11.06"
+        out.append({
+            "rough_order": 994,
+            "text": "\n\n".join([yna_title] + yna_deck + yna_body),
+            "created": created0,
+            "created_us": int(created0.timestamp() * 1e6),
+            "edited": created0,
+            "keep_name": yna_md.name,
+            "image": None,
+            "annotations": [],
+            "preparsed": {
+                "title": yna_title,
+                "deck": None,
+                "meta": yna_meta,
+                "kicker": None,
+                "frame": "cited",
+                "badge": "인용 기사 · 연합뉴스",
+                "side_lead_count": 0,
+                "blocks": yna_blocks,
+                "bmark_label": shorten_label(yna_title),
+                "char_len": sum(len(bp) for bp in yna_body) + len(yna_title),
+                "fresh_page": True,
+                "created": created0,
+                "date_str": format_date(created0),
+                "short_date": format_short_date(created0),
+                "image": None,
+                "inline_image_section": None,
+                "annotations": [],
+            },
+        })
 
     def polish_gemini_prose(text: str) -> str:
         pre = re.sub(r"`'([^']+)'`", r"‘\1’", text)
