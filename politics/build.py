@@ -1368,13 +1368,24 @@ def render_entry_markdown(
                 if w > max_w:
                     h = h * (max_w / w)
                     w = max_w
+            img_tex = (
+                f"\\includegraphics[width={w:.1f}mm]{{{sp_img_path}}}"
+                if not b.get("border", True)
+                else f"\\imgframe{{{sp_img_path}}}{{{w:.1f}mm}}"
+            )
             if b.get("align") == "left":
                 out += raw_latex(
                     f"\\WFclear\\begin{{wrapfigure}}{{l}}{{{w:.1f}mm}}"
-                    f"\\vspace{{{IMAGE_SHIFT}}}\\noindent\\imgframe{{{sp_img_path}}}{{{w:.1f}mm}}\\end{{wrapfigure}}"
+                    f"\\vspace{{{IMAGE_SHIFT}}}\\noindent{img_tex}\\end{{wrapfigure}}"
                 )
             else:
-                out += raw_latex(f"\\WFclear\\leadimage{{{sp_img_path}}}{{{w:.1f}mm}}")
+                if b.get("border", True):
+                    out += raw_latex(f"\\WFclear\\leadimage{{{sp_img_path}}}{{{w:.1f}mm}}")
+                else:
+                    out += raw_latex(
+                        f"\\WFclear\\begin{{wrapfigure}}{{r}}{{{w:.1f}mm}}"
+                        f"\\vspace{{{IMAGE_SHIFT}}}\\noindent{img_tex}\\end{{wrapfigure}}"
+                    )
             out += ["", b["text"], ""]
             if b.get("finish", True):
                 out += raw_latex("\\entryfinish")
@@ -1819,6 +1830,7 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
                 "width_mm": 62.0,
                 "align": "left",
                 "crisp": True,
+                "border": False,
                 "finish": False,
             }
         parsed_end["fresh_page"] = True
