@@ -341,6 +341,11 @@
 % Quiet subordinate internal subheading inside a ChatGPT reply (muted serif, never louder than question)
 \newcommand{\gptsubhead}[1]{\par\addvspace{8pt}%
   \leavevmode{\fontsize{9.6}{13.4}\selectfont\bfseries\color{gptsub}#1}\par\nobreak\vspace{0.5pt}}
+\newcommand{\geminitight}{%
+  \fontsize{9.65}{13.25}\selectfont
+  \setlength{\parskip}{3.0pt minus 0.5pt}%
+  \renewcommand{\gptsubhead}[1]{\par\addvspace{6.0pt}%
+    \leavevmode{\fontsize{9.5}{13.1}\selectfont\bfseries\color{gptsub}##1}\par\nobreak\vspace{0.4pt}}}
 
 % --- Inner Structural Elements & Unified Clean Q&A Style ----------------------
 % IMPORTANT: Always call \leavevmode BEFORE opening inline font braces, and place \par OUTSIDE
@@ -383,6 +388,16 @@
   \begin{minipage}{\dimexpr\linewidth-9.2pt\relax}%
   \sffamily\fontsize{9.3}{13.4}\selectfont\color{muted}}%
  {\end{minipage}\end{minipage}\par\addvspace{6pt}}
+
+% Indented verbatim quote callout inside AI dialogue boxes (upright serif, slate-blue rule)
+\newenvironment{gptquote}{%
+  \par\addvspace{4.5pt}\keeplines{3.5\baselineskip}\noindent
+  \begin{minipage}{\linewidth}%
+  \setlength{\parskip}{3.5pt}%
+  \noindent{\color{gptsub}\vrule width 1.1pt}\hspace{8pt}%
+  \begin{minipage}{\dimexpr\linewidth-9.1pt\relax}%
+  \fontsize{9.35}{13.3}\selectfont\color{gptprev}}%
+ {\end{minipage}\end{minipage}\par\addvspace{4.5pt}}
 
 \newenvironment{notequote}{%
   \begin{list}{}{\leftmargin=11pt\rightmargin=0pt\topsep=2pt\partopsep=0pt\parsep=4pt\itemsep=0pt}%

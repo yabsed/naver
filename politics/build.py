@@ -78,6 +78,7 @@ TITLES_WITHOUT_DECK = {
     "설화만 징계하고 시간표는 통과시켰다 — ‘선 가결, 후 파열’로 달리는 대법원장 탄핵",
     "행간에 숨은 세 가지 셈법 — 녹취록으로 읽는 여권의 탄핵 계산서",
     "밀실의 정합성, 광장의 외통수 — ‘솔직하고 당당하게’라는 훈수의 속뜻",
+    "탄핵이 지지율을 깎았나, 인사가 탄핵을 망쳤나 — 방화벽 너머의 조기 레임덕",
 }
 
 NUMBERED_SUBHEAD = re.compile(r"^[1-4]\.\s+.+")
@@ -1170,6 +1171,8 @@ def emit_block(block: dict, idx: int, blocks: list[dict]) -> list[str]:
         return ["", block["text"], ""]
     if kind == "pullquote":
         return ["", "::: pullquote", block["text"], ":::", ""]
+    if kind == "gptquote":
+        return ["", "::: gptquote", "\n\n".join(block["paras"]), ":::", ""]
     if kind == "attrib":
         return ["", "::: attrib", block["text"], ":::", ""]
     if kind == "deck_inline":
@@ -1424,6 +1427,117 @@ def render_entry_markdown(
     return out
 
 
+def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
+    """Load the closing Gemini Q&A (01_문답.md + 01.png) and final editorial (02_*.md + 02.png) for politics-light.pdf."""
+    out: list[dict] = []
+    if not gemini_dir.exists():
+        return out
+
+    def polish_gemini_prose(text: str) -> str:
+        cleaned = clean_gpt_prose(text)
+        cleaned = cleaned.replace("...", "…")
+        cleaned = re.sub(r"'([^'\n]+)'", r"‘\1’", cleaned)
+        cleaned = re.sub(r'"([^"\n]+)"', r"“\1”", cleaned)
+        return cleaned
+
+    qa_md = gemini_dir / "01_문답.md"
+    qa_img = gemini_dir / "01.png"
+    if qa_md.exists():
+        raw = normalize_source_text(qa_md.read_text(encoding="utf-8")).strip()
+        segments = [seg.strip() for seg in re.split(r"\n---\n", raw) if seg.strip()]
+        blocks: list[dict] = [{"kind": "raw", "latex": "\\geminitight"}]
+        used_photo = False
+
+        for seg_idx, seg in enumerate(segments):
+            s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
+            if seg_idx % 2 == 0:
+                q_lines = [" ".join(ln.strip() for ln in sp.splitlines() if ln.strip()) for sp in s_paras]
+                blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
+            else:
+                for sp in s_paras:
+                    raw_lines = [ln.strip() for ln in sp.splitlines() if ln.strip()]
+                    if not raw_lines:
+                        continue
+                    if all(ln.startswith(">") for ln in raw_lines):
+                        q_paras = [
+                            polish_gemini_prose(ln.lstrip(">").strip())
+                            for ln in raw_lines
+                            if ln.lstrip(">").strip()
+                        ]
+                        if q_paras:
+                            blocks.append({"kind": "gptquote", "paras": q_paras})
+                        continue
+                    if (
+                        len(raw_lines) == 1
+                        and raw_lines[0].startswith("**")
+                        and raw_lines[0].endswith("**")
+                        and len(raw_lines[0]) < 95
+                    ):
+                        blocks.append({"kind": "h4", "text": polish_gemini_prose(raw_lines[0][2:-2].strip())})
+                        continue
+                    p_txt = polish_gemini_prose(" ".join(raw_lines))
+                    if not used_photo and qa_img.exists():
+                        blocks.append({"kind": "sidepara", "text": p_txt, "img": qa_img, "max_w": 54.0})
+                        used_photo = True
+                    else:
+                        blocks.append({"kind": "para", "text": p_txt})
+
+        created1 = datetime(2026, 12, 26, 14, 54, 0, tzinfo=KST)
+        first_q = segments[0].splitlines()[0].strip() if segments else "김어준 분석 대화"
+        out.append({
+            "rough_order": 995,
+            "text": raw,
+            "created": created1,
+            "created_us": int(created1.timestamp() * 1e6),
+            "edited": created1,
+            "keep_name": qa_md.name,
+            "image": None,
+            "annotations": [],
+            "preparsed": {
+                "title": None,
+                "deck": None,
+                "meta": None,
+                "kicker": None,
+                "frame": "gpt",
+                "badge": "DIALOGUE WITH GEMINI",
+                "side_lead_count": 0,
+                "blocks": blocks,
+                "bmark_label": shorten_label(first_q),
+                "char_len": len(raw),
+                "fresh_page": True,
+                "created": created1,
+                "date_str": format_date(created1),
+                "short_date": format_short_date(created1),
+                "image": None,
+                "inline_image_section": None,
+                "annotations": [],
+            },
+        })
+
+    ed_candidates = sorted(gemini_dir.glob("02_*.md"))
+    ed_img = gemini_dir / "02.png"
+    if ed_candidates:
+        ed_md = ed_candidates[0]
+        ed_raw = normalize_source_text(ed_md.read_text(encoding="utf-8")).strip()
+        created2 = datetime(2026, 12, 26, 14, 59, 0, tzinfo=KST)
+        entry2 = {
+            "rough_order": 996,
+            "text": ed_raw,
+            "created": created2,
+            "created_us": int(created2.timestamp() * 1e6),
+            "edited": created2,
+            "keep_name": ed_md.name,
+            "image": ed_img if ed_img.exists() else None,
+            "annotations": [],
+        }
+        parsed2 = parse_entry(entry2)
+        parsed2["fresh_page"] = True
+        entry2["preparsed"] = parsed2
+        out.append(entry2)
+
+    return out
+
+
 def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) -> None:
     root = Path(__file__).resolve().parent
     rough_md = root / "rough/index.md"
@@ -1441,6 +1555,7 @@ def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) ->
             if not e["text"].startswith("민주당 강경파의 필승")
             and e.get("keep_name") not in ("깨달음.md", "생물.md")
         ]
+        raw_entries.extend(load_gemini_light_entries(root / "gemini-talk"))
     parsed_entries = [parse_entry(e) for e in raw_entries]
 
     with tempfile.TemporaryDirectory(prefix="politics-report-") as tmp:
@@ -1485,6 +1600,7 @@ def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) ->
         tex_path = wdir / "report.tex"
         md_path.write_text("\n".join(body_lines), encoding="utf-8")
 
+        doc_title = "23 September – 26 December 2026" if light else TITLE
         subprocess.run(
             [
                 "pandoc",
@@ -1494,7 +1610,7 @@ def build_report(workdir: Path | None, output_pdf: Path, light: bool = False) ->
                 "--standalone",
                 f"--template={root / 'templates/report-template.tex'}",
                 f"--lua-filter={root / 'templates/report-layout.lua'}",
-                f"--variable=title:{TITLE}",
+                f"--variable=title:{doc_title}",
                 f"--variable=pretendard:{pretendard_dir}",
                 f"--variable=imgshift:{IMAGE_SHIFT}",
                 "--output",

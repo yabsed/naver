@@ -43,6 +43,11 @@ inner = {
       out:extend(block.content)
       out:insert(raw('\\end{pullquote}'))
       return out
+    elseif block.classes:includes('gptquote') then
+      local out = pandoc.List({raw('\\begin{gptquote}')})
+      out:extend(block.content)
+      out:insert(raw('\\end{gptquote}'))
+      return out
     elseif block.classes:includes('gptprior') then
       return raw('\\gptprior{' .. tex(pandoc.utils.blocks_to_inlines(block.content)) .. '}')
     elseif block.classes:includes('gptq') then
