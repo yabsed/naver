@@ -282,6 +282,13 @@
   {\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{redq}%
    \setlength{\parskip}{0pt}\noindent #2\par}%
   \nobreak\vspace{2.5pt}}
+\newcommand{\redsubhead}[1]{\par\addvspace{8pt}%
+  \leavevmode{\fontsize{9.6}{13.4}\selectfont\bfseries\color{redsub}#1}\par\nobreak\vspace{0.5pt}}
+\newcommand{\redtight}{%
+  \fontsize{9.45}{12.8}\selectfont
+  \setlength{\parskip}{2.4pt minus 0.4pt}%
+  \renewcommand{\redsubhead}[1]{\par\addvspace{5.0pt}%
+    \leavevmode{\fontsize{9.4}{12.7}\selectfont\bfseries\color{redsub}##1}\par\nobreak\vspace{0.3pt}}}
 
 % --- Botanical / Specimen Green Epilogue Box (생물.md) ------------------------
 \newtcolorbox{greenbox}[1][]{%

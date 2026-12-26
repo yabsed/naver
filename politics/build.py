@@ -1434,7 +1434,8 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
         return out
 
     def polish_gemini_prose(text: str) -> str:
-        cleaned = clean_gpt_prose(text)
+        pre = re.sub(r"`'([^']+)'`", r"‘\1’", text)
+        cleaned = clean_gpt_prose(pre)
         cleaned = cleaned.replace("...", "…")
         cleaned = re.sub(r"'([^'\n]+)'", r"‘\1’", cleaned)
         cleaned = re.sub(r'"([^"\n]+)"', r"“\1”", cleaned)
@@ -1534,6 +1535,93 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
         parsed2["fresh_page"] = True
         entry2["preparsed"] = parsed2
         out.append(entry2)
+
+    qa2_md = gemini_dir / "03_문답2.md"
+    qa2_img = gemini_dir / "03.png"
+    if qa2_md.exists():
+        raw3 = normalize_source_text(qa2_md.read_text(encoding="utf-8")).strip()
+        segments3 = [seg.strip() for seg in re.split(r"\n---\n", raw3) if seg.strip()]
+
+        # Split at "무당이군. 김어준은 무당이다..." — before: slate-blue (gpt), from here on: crimson (red) + 03.png
+        split_seg = next(
+            (i for i in range(0, len(segments3), 2) if segments3[i].lstrip().startswith("무당이군")),
+            len(segments3),
+        )
+        part_specs = [
+            (997, segments3[:split_seg], "gpt", None, datetime(2026, 12, 26, 15, 20, 0, tzinfo=KST)),
+            (998, segments3[split_seg:], "red", qa2_img, datetime(2026, 12, 26, 15, 26, 0, tzinfo=KST)),
+        ]
+
+        for r_order, part_segs, p_frame, p_img, p_dt in part_specs:
+            if not part_segs:
+                continue
+            p_blocks: list[dict] = [{"kind": "raw", "latex": "\\redtight"}] if p_frame == "red" else []
+            used_p_img = False
+            for seg_idx, seg in enumerate(part_segs):
+                s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
+                if seg_idx % 2 == 0:
+                    q_lines = [ln.strip() for sp in s_paras for ln in sp.splitlines() if ln.strip()]
+                    p_blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
+                else:
+                    for sp in s_paras:
+                        raw_lines = [ln.strip() for ln in sp.splitlines() if ln.strip()]
+                        if not raw_lines:
+                            continue
+                        if all(ln.startswith(">") for ln in raw_lines):
+                            q_paras = [
+                                polish_gemini_prose(ln.lstrip(">").strip())
+                                for ln in raw_lines
+                                if ln.lstrip(">").strip()
+                            ]
+                            if q_paras:
+                                p_blocks.append({"kind": "gptquote", "paras": q_paras})
+                            continue
+                        if (
+                            len(raw_lines) == 1
+                            and raw_lines[0].startswith("**")
+                            and raw_lines[0].endswith("**")
+                            and len(raw_lines[0]) < 110
+                        ):
+                            p_blocks.append({"kind": "h4", "text": polish_gemini_prose(raw_lines[0][2:-2].strip())})
+                            continue
+                        p_txt = polish_gemini_prose(" ".join(raw_lines))
+                        if not used_p_img and p_img is not None and p_img.exists():
+                            p_blocks.append({"kind": "sidepara", "text": p_txt, "img": p_img, "max_w": 46.0})
+                            used_p_img = True
+                        else:
+                            p_blocks.append({"kind": "para", "text": p_txt})
+
+            part_raw = "\n\n---\n\n".join(part_segs)
+            first_q_line = part_segs[0].splitlines()[0].strip()
+            out.append({
+                "rough_order": r_order,
+                "text": part_raw,
+                "created": p_dt,
+                "created_us": int(p_dt.timestamp() * 1e6),
+                "edited": p_dt,
+                "keep_name": f"{qa2_md.stem}_{p_frame}.md",
+                "image": None,
+                "annotations": [],
+                "preparsed": {
+                    "title": None,
+                    "deck": None,
+                    "meta": None,
+                    "kicker": None,
+                    "frame": p_frame,
+                    "badge": "DIALOGUE WITH GEMINI",
+                    "side_lead_count": 0,
+                    "blocks": p_blocks,
+                    "bmark_label": shorten_label(first_q_line),
+                    "char_len": len(part_raw),
+                    "fresh_page": True,
+                    "created": p_dt,
+                    "date_str": format_date(p_dt),
+                    "short_date": format_short_date(p_dt),
+                    "image": None,
+                    "inline_image_section": None,
+                    "annotations": [],
+                },
+            })
 
     return out
 

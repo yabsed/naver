@@ -203,6 +203,13 @@ local function entry(div)
       end
       return inner.Div(block)
     end
+    red_inner.Header = function(block)
+      if block.level == 3 then
+        return raw('\\innerheadA{' .. tex(block.content) .. '}')
+      else
+        return raw('\\redsubhead{' .. tex(block.content) .. '}')
+      end
+    end
     local body = pandoc.walk_block(pandoc.Div(blocks), red_inner).content
     local box_opt = a.keep == '1' and '[breakable=false]' or ''
     out:insert(raw('\\begin{redbox}' .. box_opt))
