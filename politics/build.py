@@ -1161,7 +1161,10 @@ def emit_block(block: dict, idx: int, blocks: list[dict]) -> list[str]:
         return raw_latex(f"\\gptverse{{{joined_v}}}")
     if kind == "gptq":
         sep = "1" if block.get("sep") else "0"
-        esc_lines = [re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", ln) for ln in block["lines"]]
+        esc_lines = [
+            re.sub(r"^(\d+)\.(\s)", r"\1\\.\2", ln).replace("→", "`{\\rmfamily\\bfseries →}`{=latex}")
+            for ln in block["lines"]
+        ]
         return ["", f'::: {{.gptq sep="{sep}"}}', "\n\n".join(esc_lines), ":::", ""]
     if kind == "qaq":
         pos = block.get("pos", "normal")
@@ -1538,18 +1541,27 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
 
     qa2_md = gemini_dir / "03_문답2.md"
     qa2_img = gemini_dir / "03.png"
+    qa4_md = gemini_dir / "04.md"
+    qa4_img = gemini_dir / "04.png"
+    qa5_md = gemini_dir / "05.md"
     if qa2_md.exists():
         raw3 = normalize_source_text(qa2_md.read_text(encoding="utf-8")).strip()
-        segments3 = [seg.strip() for seg in re.split(r"\n---\n", raw3) if seg.strip()]
+        segments3 = [seg.strip() for seg in re.split(r"\n-{3,}\n", raw3) if seg.strip()]
 
-        # Split at "무당이군. 김어준은 무당이다..." — before: slate-blue (gpt), from here on: crimson (red) + 03.png
+        # Split at "무당이군. 김어준은 무당이다..." — before: slate-blue (gpt), from here on: crimson (red) + 03.png + 04.md/04.png + 05.md
         split_seg = next(
             (i for i in range(0, len(segments3), 2) if segments3[i].lstrip().startswith("무당이군")),
             len(segments3),
         )
+        red_segs = list(segments3[split_seg:])
+        for extra_md in (qa4_md, qa5_md):
+            if extra_md.exists():
+                extra_raw = normalize_source_text(extra_md.read_text(encoding="utf-8")).strip()
+                red_segs.extend(seg.strip() for seg in re.split(r"\n-{3,}\n", extra_raw) if seg.strip())
+
         part_specs = [
             (997, segments3[:split_seg], "gpt", None, datetime(2026, 12, 26, 15, 20, 0, tzinfo=KST)),
-            (998, segments3[split_seg:], "red", qa2_img, datetime(2026, 12, 26, 15, 26, 0, tzinfo=KST)),
+            (998, red_segs, "red", qa2_img, datetime(2026, 12, 26, 16, 16, 0, tzinfo=KST)),
         ]
 
         for r_order, part_segs, p_frame, p_img, p_dt in part_specs:
@@ -1557,16 +1569,37 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
                 continue
             p_blocks: list[dict] = [{"kind": "raw", "latex": "\\redtight"}] if p_frame == "red" else []
             used_p_img = False
+            used_maga_img = False
+            prev_prompt = ""
             for seg_idx, seg in enumerate(part_segs):
                 s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
                 if seg_idx % 2 == 0:
-                    q_lines = [ln.strip() for sp in s_paras for ln in sp.splitlines() if ln.strip()]
+                    prev_prompt = seg
+                    q_lines = [
+                        ln.strip().replace(" -> ", " → ")
+                        for sp in s_paras
+                        for ln in sp.splitlines()
+                        if ln.strip()
+                    ]
                     p_blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
                 else:
+                    list_buf: list[str] = []
+
+                    def flush_list_buf() -> None:
+                        if list_buf:
+                            p_blocks.append({"kind": "list", "text": "\n".join(list_buf)})
+                            list_buf.clear()
+
+                    is_maga_turn = "MAGA" in prev_prompt
                     for sp in s_paras:
                         raw_lines = [ln.strip() for ln in sp.splitlines() if ln.strip()]
                         if not raw_lines:
                             continue
+                        if all(ln.startswith("* ") for ln in raw_lines):
+                            for ln in raw_lines:
+                                list_buf.append(f"* {polish_gemini_prose(ln[2:].strip())}")
+                            continue
+                        flush_list_buf()
                         if all(ln.startswith(">") for ln in raw_lines):
                             q_paras = [
                                 polish_gemini_prose(ln.lstrip(">").strip())
@@ -1588,8 +1621,12 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
                         if not used_p_img and p_img is not None and p_img.exists():
                             p_blocks.append({"kind": "sidepara", "text": p_txt, "img": p_img, "max_w": 46.0})
                             used_p_img = True
+                        elif is_maga_turn and not used_maga_img and qa4_img.exists():
+                            p_blocks.append({"kind": "sidepara", "text": p_txt, "img": qa4_img, "max_w": 52.0})
+                            used_maga_img = True
                         else:
                             p_blocks.append({"kind": "para", "text": p_txt})
+                    flush_list_buf()
 
             part_raw = "\n\n---\n\n".join(part_segs)
             first_q_line = part_segs[0].splitlines()[0].strip()

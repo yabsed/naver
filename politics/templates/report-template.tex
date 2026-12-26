@@ -46,6 +46,7 @@
 \definecolor{gptrule}{HTML}{4A76A8}
 \definecolor{gptsub}{HTML}{4F6D8E}
 \definecolor{gptline}{HTML}{D0DDEC}
+\definecolor{gptturn}{HTML}{84A4C6}
 \definecolor{gptink}{HTML}{222E3C}
 \definecolor{gptprev}{HTML}{56697D}
 \definecolor{gptq}{HTML}{142B44}
@@ -53,12 +54,14 @@
 \definecolor{redrule}{HTML}{9B2C2C}
 \definecolor{redsub}{HTML}{7F2929}
 \definecolor{redline}{HTML}{E8CACA}
+\definecolor{redturn}{HTML}{C27A7A}
 \definecolor{redink}{HTML}{2B1D1E}
 \definecolor{redq}{HTML}{4A1216}
 \definecolor{greenbg}{HTML}{F2F8F4}
 \definecolor{greenrule}{HTML}{2E7D5B}
 \definecolor{greensub}{HTML}{346951}
 \definecolor{greenline}{HTML}{CBE3D5}
+\definecolor{greenturn}{HTML}{72AA8E}
 \definecolor{greenink}{HTML}{1D2C24}
 \definecolor{greenq}{HTML}{123B29}
 
@@ -227,11 +230,15 @@
 % Tail of GPT's prior turn opening a mid-conversation excerpt (upright serif, softly muted)
 \newcommand{\gptprior}[1]{%
   \par{\fontsize{9.7}{13.5}\selectfont\color{gptprev}#1\par}}
-% Whisper-quiet hairline divider between turns inside multi-turn ChatGPT dialogues (auto-vanishes at page top)
-\newcommand{\gptturnsep}{%
-  \par\addvspace{12pt}%
-  \cleaders\hbox to\linewidth{{\color{gptline}\vrule height 0.35pt width\linewidth}}\vskip 0.35pt
-  \nobreak\vskip 9pt}
+% Editorial two-weight turn divider inside multi-turn AI dialogues (14mm accent lead + crisp mid-tone rule; auto-vanishes at page break)
+\newcommand{\turnrule}[2]{%
+  \par\vskip 15pt plus 65pt\penalty-150\vskip 0pt plus -65pt
+  \cleaders\hbox to\linewidth{%
+    {\color{#1}\vrule height 1.35pt width 14mm}%
+    {\color{#2}\vrule height 0.55pt width\dimexpr\linewidth-14mm\relax}%
+  }\vskip 1.35pt
+  \nobreak\vskip 11pt\nobreak}
+\newcommand{\gptturnsep}{\turnrule{gptrule}{gptturn}}
 % Muted 1-line quote reference inside a follow-up prompt (e.g. above "설명해라")
 \newcommand{\gptquoteref}[1]{{\normalfont\sffamily\fontsize{8.9}{12.6}\selectfont\color{gptprev}#1}}
 % Clean book-style 4-row indented poem inside a single prompt block (exact symmetric top/bottom gap)
@@ -273,22 +280,18 @@
   \noindent{\sffamily\fontsize{8.0}{10.5}\selectfont\bfseries\color{redrule}\addfontfeatures{LetterSpace=8}#1}\hfill
   {\sffamily\fontsize{8.6}{10.5}\selectfont\color{redrule}#2}\par\nobreak
   \vspace{3.5pt}{\color{redline}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
-\newcommand{\redturnsep}{%
-  \par\addvspace{12pt}%
-  \cleaders\hbox to\linewidth{{\color{redline}\vrule height 0.35pt width\linewidth}}\vskip 0.35pt
-  \nobreak\vskip 9pt}
+\newcommand{\redturnsep}{\turnrule{redrule}{redturn}}
 \newcommand{\redprompt}[2]{%
-  \ifnum#1=1 \redturnsep \else \par\addvspace{1pt} \fi
-  {\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{redq}%
-   \setlength{\parskip}{0pt}\noindent #2\par}%
+  \ifnum#1=1 \redturnsep\else\par\addvspace{1pt}\fi
+  \nobreak\noindent{\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{redq}#2}\par
   \nobreak\vspace{2.5pt}}
 \newcommand{\redsubhead}[1]{\par\addvspace{8pt}%
   \leavevmode{\fontsize{9.6}{13.4}\selectfont\bfseries\color{redsub}#1}\par\nobreak\vspace{0.5pt}}
 \newcommand{\redtight}{%
-  \fontsize{9.45}{12.8}\selectfont
-  \setlength{\parskip}{2.4pt minus 0.4pt}%
-  \renewcommand{\redsubhead}[1]{\par\addvspace{5.0pt}%
-    \leavevmode{\fontsize{9.4}{12.7}\selectfont\bfseries\color{redsub}##1}\par\nobreak\vspace{0.3pt}}}
+  \fontsize{9.4}{12.75}\selectfont
+  \setlength{\parskip}{2.35pt minus 0.4pt}%
+  \renewcommand{\redsubhead}[1]{\par\addvspace{4.8pt}%
+    \leavevmode{\fontsize{9.35}{12.65}\selectfont\bfseries\color{redsub}##1}\par\nobreak\vspace{0.3pt}}}
 
 % --- Botanical / Specimen Green Epilogue Box (생물.md) ------------------------
 \newtcolorbox{greenbox}[1][]{%
@@ -322,14 +325,10 @@
   \noindent{\sffamily\fontsize{8.0}{10.5}\selectfont\bfseries\color{greenrule}\addfontfeatures{LetterSpace=8}#1}\hfill
   {\sffamily\fontsize{8.6}{10.5}\selectfont\color{greenrule}#2}\par\nobreak
   \vspace{3.5pt}{\color{greenline}\hrule height 0.35pt}\nobreak\vspace{5.5pt}}
-\newcommand{\greenturnsep}{%
-  \par\addvspace{12pt}%
-  \cleaders\hbox to\linewidth{{\color{greenline}\vrule height 0.35pt width\linewidth}}\vskip 0.35pt
-  \nobreak\vskip 9pt}
+\newcommand{\greenturnsep}{\turnrule{greenrule}{greenturn}}
 \newcommand{\greenprompt}[2]{%
-  \ifnum#1=1 \greenturnsep \else \par\addvspace{1pt} \fi
-  {\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{greenq}%
-   \setlength{\parskip}{0pt}\noindent #2\par}%
+  \ifnum#1=1 \greenturnsep\else\par\addvspace{1pt}\fi
+  \nobreak\noindent{\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{greenq}#2}\par
   \nobreak\vspace{2.5pt}}
 \newcommand{\greensubhead}[1]{\par\addvspace{7.5pt}%
   \leavevmode{\fontsize{9.6}{13.4}\selectfont\bfseries\color{greensub}#1}\par\nobreak\vspace{0.5pt}}
@@ -341,9 +340,8 @@
     \leavevmode{\fontsize{9.5}{13.0}\selectfont\bfseries\color{greensub}##1}\par\nobreak\vspace{0.5pt}}}
 % Restrained, crisp Q&A question matching Choi Min-hee's exact compact Pretendard SemiBold scale (9.9pt)
 \newcommand{\gptprompt}[2]{%
-  \ifnum#1=1 \gptturnsep \else \par\addvspace{1pt} \fi
-  {\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{gptq}%
-   \setlength{\parskip}{0pt}\noindent #2\par}%
+  \ifnum#1=1 \gptturnsep\else\par\addvspace{1pt}\fi
+  \nobreak\noindent{\sffamily\fontsize{9.9}{13.6}\selectfont\bfseries\color{gptq}#2}\par
   \nobreak\vspace{2.5pt}}
 % Quiet subordinate internal subheading inside a ChatGPT reply (muted serif, never louder than question)
 \newcommand{\gptsubhead}[1]{\par\addvspace{8pt}%
