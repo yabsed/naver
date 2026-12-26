@@ -1356,17 +1356,28 @@ def render_entry_markdown(
             out += raw_latex(f"\\leadimage{{{pb_img_path}}}{{{pb_img_size[0]:.1f}mm}}")
             continue
 
-        # Inline sideimage inside a breakable framed box (e.g. Yangjangpi dinner & Maebul Show photos)
+        # Inline wrapfigure inside an entry (supports right default or align="left", plus crisp charts)
         if b["kind"] == "wrappara":
-            sp_img_path, sp_img_size = get_img(b["img"])
+            sp_img_path, sp_img_size = get_img(b["img"], crisp=b.get("crisp", False))
             w, h = sp_img_size
-            max_w = b.get("max_w", 54.0)
-            if w > max_w:
-                h = h * (max_w / w)
-                w = max_w
-            out += raw_latex(f"\\leadimage{{{sp_img_path}}}{{{w:.1f}mm}}")
+            if "width_mm" in b:
+                h = h * (b["width_mm"] / w)
+                w = b["width_mm"]
+            else:
+                max_w = b.get("max_w", 54.0)
+                if w > max_w:
+                    h = h * (max_w / w)
+                    w = max_w
+            if b.get("align") == "left":
+                out += raw_latex(
+                    f"\\WFclear\\begin{{wrapfigure}}{{l}}{{{w:.1f}mm}}"
+                    f"\\vspace{{{IMAGE_SHIFT}}}\\noindent\\imgframe{{{sp_img_path}}}{{{w:.1f}mm}}\\end{{wrapfigure}}"
+                )
+            else:
+                out += raw_latex(f"\\WFclear\\leadimage{{{sp_img_path}}}{{{w:.1f}mm}}")
             out += ["", b["text"], ""]
-            out += raw_latex("\\entryfinish")
+            if b.get("finish", True):
+                out += raw_latex("\\entryfinish")
             continue
 
         if b["kind"] == "sidepara":
@@ -1784,6 +1795,7 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
 
     ending_md = gemini_dir / "ending_satire.md"
     ending_img = gemini_dir / "이재명조희대.png"
+    poll_img = gemini_dir / "여론조사.png"
     if ending_md.exists():
         ending_raw = normalize_source_text(ending_md.read_text(encoding="utf-8")).strip()
         created_end = datetime(2026, 12, 26, 19, 37, 0, tzinfo=KST)
@@ -1798,6 +1810,17 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
             "annotations": [],
         }
         parsed_end = parse_entry(entry_end)
+        if poll_img.exists() and len(parsed_end["blocks"]) >= 3:
+            p3_txt = parsed_end["blocks"][2]["text"]
+            parsed_end["blocks"][2] = {
+                "kind": "wrappara",
+                "text": p3_txt,
+                "img": poll_img,
+                "width_mm": 62.0,
+                "align": "left",
+                "crisp": True,
+                "finish": False,
+            }
         parsed_end["fresh_page"] = True
         entry_end["preparsed"] = parsed_end
         out.append(entry_end)
