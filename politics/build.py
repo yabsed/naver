@@ -63,6 +63,7 @@ TITLES_WITH_DECK = {
     "Will Burnham become Starmer 2.0?",
     "Forty years ago, all South Koreans were Machiavellians",
     "여의도의 급진적 낙관주의자들",
+    "조희대 탄핵은 정당하다",
 }
 
 # Explicit titles that have no separate standfirst paragraph (body starts directly at P1).
@@ -1780,6 +1781,26 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
                     "annotations": [],
                 },
             })
+
+    ending_md = gemini_dir / "ending_satire.md"
+    ending_img = gemini_dir / "이재명조희대.png"
+    if ending_md.exists():
+        ending_raw = normalize_source_text(ending_md.read_text(encoding="utf-8")).strip()
+        created_end = datetime(2026, 12, 26, 19, 37, 0, tzinfo=KST)
+        entry_end = {
+            "rough_order": 999,
+            "text": ending_raw,
+            "created": created_end,
+            "created_us": int(created_end.timestamp() * 1e6),
+            "edited": created_end,
+            "keep_name": ending_md.name,
+            "image": ending_img if ending_img.exists() else None,
+            "annotations": [],
+        }
+        parsed_end = parse_entry(entry_end)
+        parsed_end["fresh_page"] = True
+        entry_end["preparsed"] = parsed_end
+        out.append(entry_end)
 
     return out
 
