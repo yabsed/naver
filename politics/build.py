@@ -1575,12 +1575,14 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
                 s_paras = [sp.strip() for sp in re.split(r"\n\s*\n", seg) if sp.strip()]
                 if seg_idx % 2 == 0:
                     prev_prompt = seg
-                    q_lines = [
-                        ln.strip().replace(" -> ", " → ")
-                        for sp in s_paras
-                        for ln in sp.splitlines()
-                        if ln.strip()
-                    ]
+                    q_lines: list[str] = []
+                    for sp_i, sp in enumerate(s_paras):
+                        sp_lns = [ln.strip().replace(" -> ", " → ") for ln in sp.splitlines() if ln.strip()]
+                        if not sp_lns:
+                            continue
+                        if sp_i < len(s_paras) - 1:
+                            sp_lns[-1] += "`\\vspace{2.2pt}`{=latex}"
+                        q_lines.extend(sp_lns)
                     p_blocks.append({"kind": "gptq", "lines": q_lines, "sep": seg_idx > 0})
                 else:
                     list_buf: list[str] = []
@@ -1597,7 +1599,14 @@ def load_gemini_light_entries(gemini_dir: Path) -> list[dict]:
                             continue
                         if all(ln.startswith("* ") for ln in raw_lines):
                             for ln in raw_lines:
-                                list_buf.append(f"* {polish_gemini_prose(ln[2:].strip())}")
+                                rest = ln[2:].strip()
+                                colon_m = re.match(r"^\*\*([^*]+:)\*\*\s*(.*)$", rest)
+                                if colon_m:
+                                    head_clean = polish_gemini_prose(colon_m.group(1))
+                                    body_clean = polish_gemini_prose(colon_m.group(2))
+                                    list_buf.append(f"* **{head_clean}** {body_clean}")
+                                else:
+                                    list_buf.append(f"* {polish_gemini_prose(rest)}")
                             continue
                         flush_list_buf()
                         if all(ln.startswith(">") for ln in raw_lines):
